@@ -242,3 +242,15 @@ body.battle-in-progress::before{z-index:0!important}.battle-card.battle-fullscre
 .modal.lr .reveal-content{border-color:#e9bc55;background:radial-gradient(ellipse at 50% 0%,#fffbe1,#fff5fb 48%,#f0eaff);box-shadow:0 0 0 7px #fff9,0 0 72px #eab83bb8,0 0 130px #e36dd766,0 20px 70px #9866a52b}
 .modal.lr .reveal-title,.modal.lr .reveal-rarity{color:#a45cb0;text-shadow:0 0 16px #ffe889}
 .package-stage.grade-lr.shipping{box-shadow:0 0 0 8px #fff8,0 0 65px #ffcf52dd,0 0 120px #ed62d9aa,0 18px 80px #4c255b66}
+/* Lock page scale on touch devices; zoom only changes the inspected artwork. */
+html,body{touch-action:pan-x pan-y;overscroll-behavior-x:none}
+.inspection-art{position:relative;touch-action:none;cursor:grab;user-select:none}
+.inspection-art.is-dragging{cursor:grabbing}
+.inspection-art img{width:auto;height:auto;max-width:94%;max-height:94%;object-fit:contain;transform:translate3d(var(--inspection-x,0px),var(--inspection-y,0px),0) scale(var(--inspection-zoom,1));transform-origin:center;transition:transform .22s cubic-bezier(.2,.75,.3,1);animation:none!important;will-change:transform;pointer-events:none}
+.inspection-zoom-controls{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 auto 13px;padding:7px 9px;width:min(100%,390px);box-sizing:border-box;border:1px solid #ead6ed;border-radius:14px;background:linear-gradient(105deg,#fff,#fff6fc 55%,#f3efff);box-shadow:0 4px 12px #704c7a12}
+.inspection-zoom-controls button{min-width:38px;min-height:36px;padding:5px 9px;border:1px solid #e4cce9;border-radius:10px;background:#fff;color:#79588a;font-size:17px;font-weight:900;box-shadow:0 3px 0 #d7c2df;cursor:pointer;touch-action:manipulation}
+.inspection-zoom-controls button:active{transform:translateY(2px);box-shadow:0 1px 0 #d7c2df}
+.inspection-zoom-controls input{width:min(30vw,150px);min-width:64px;accent-color:#c270c5;touch-action:pan-x}
+.inspection-zoom-controls output{min-width:40px;color:#875f91;font-size:11px;font-weight:900;text-align:center}
+.inspection-zoom-controls #inspection-zoom-reset{min-width:auto;font-size:10px}
+@media(max-width:600px){.inspection-zoom-controls{gap:6px;margin-bottom:10px;padding:6px}.inspection-zoom-controls button{min-width:35px;min-height:36px}.inspection-zoom-controls input{width:27vw}}
