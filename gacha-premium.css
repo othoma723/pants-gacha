@@ -67,3 +67,5 @@ html,body{max-width:100%;overflow-x:clip}
 .event-pickup-card.r-LR{border-color:#ffd36c;box-shadow:0 0 18px #ffd36c66}
 .event-pickup-card.r-UR{border-color:#ffb3dd}
 @media(max-width:600px){.event-pickup-grid{grid-template-columns:repeat(2,1fr)}.event-pickup-card img{height:105px}}
+
+.past-events-wrap{margin-top:16px;border-top:2px dashed #e8cfa0;padding-top:14px}.past-events-button{width:100%;padding:13px;border:2px solid #d9a441;border-radius:14px;background:linear-gradient(135deg,#fff3d6,#ffe3ef);font-weight:900;color:#7a4a12;cursor:pointer;font-size:15px}.past-event-block{margin-top:14px;padding:14px;border:1px solid #f0d9a8;border-radius:16px;background:#fffdf6}.past-event-block h3{margin:2px 0;font-size:17px;color:#5b4632}
