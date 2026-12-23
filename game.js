@@ -75,18 +75,127 @@ function ensureDaily(){
   state.daily.progress||={};state.daily.claimed||={};
   return state.daily;
 }
-function dailyFortune(dateKey){
+function dailyFortune(dateKey,seedKey){
   const key=dateKey||localDay();
   let h=2166136261;
   for(const c of key){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}
   const rand=n=>{h=Math.imul(h^ (h>>>13),16777619);return ((h>>>0)%10000)/10000};
   const roll=rand();
-  const rank=roll<0.15?{name:'大吉',icon:'🌈',coin:50}:roll<0.5?{name:'吉',icon:'☀️',coin:30}:roll<0.8?{name:'中吉',icon:'🌸',coin:20}:{name:'小吉',icon:'🍀',coin:10};
+  const rank=roll<0.15?{name:'大吉',icon:'🌈',coin:50,stars:5}:roll<0.5?{name:'吉',icon:'☀️',coin:30,stars:4}:roll<0.8?{name:'中吉',icon:'🌸',coin:20,stars:3}:{name:'小吉',icon:'🍀',coin:10,stars:2};
   const colors=['ピンク','水色','ミント','ラベンダー','レモンイエロー','コーラル','ネイビー','ホワイト','ゴールド','さくら色'];
   const motifs=['星','リボン','ねこ','いちご','虹','羽根','王冠','花','月','宝石'];
   const messages=['今日の一枚が運命を変えるかも','ダンジョンでいい風が吹きそう','コレクションを眺めるとひらめきが','思い切った10連にツキあり','育成すると伸びる日','イベントガチャに注目'];
   const pick=a=>a[Math.floor(rand()*a.length)%a.length];
-  return {rank:rank.name,icon:rank.icon,coin:rank.coin,color:pick(colors),motif:pick(motifs),message:pick(messages)};
+  const color=pick(colors),motif=pick(motifs),message=pick(messages);
+  // Personal stream: date + per-save seed, so categories vary per player and per day.
+  const seed=(seedKey!==undefined?seedKey:((typeof state!=='undefined'&&state.fortuneSeed)||''));
+  let h2=2166136261;const key2=key+'|'+seed;
+  for(const c of key2){h2^=c.charCodeAt(0);h2=Math.imul(h2,16777619)}
+  const rand2=()=>{h2=Math.imul(h2^(h2>>>13),16777619);return ((h2>>>0)%10000)/10000};
+  const pick2=a=>a[Math.floor(rand2()*a.length)%a.length];
+  const starRoll=()=>{const r=rand2();return r<0.15?5:r<0.45?4:r<0.75?3:r<0.92?2:1};
+  const catDefs=[
+    {id:'gacha',label:'ガチャ運',icon:'✨',advice:{high:'引きが冴えている日。狙いのピックアップに思い切って挑戦を',mid:'いつも通りの引き。単発で様子見が吉',low:'深追いは禁物。コインを温存して明日に期待'}},
+    {id:'dungeon',label:'ダンジョン運',icon:'⚔️',advice:{high:'ボス戦の風が味方する日。未クリアステージへ進もう',mid:'安定した戦いができる日。育成と周回がはかどる',low:'無理な挑戦は控えめに。チーム編成を見直す日'}},
+    {id:'money',label:'金運',icon:'🪙',advice:{high:'コインが集まりやすい日。ミッションと放置収入を回収しよう',mid:'堅実に貯まる日。無駄遣いを避ければ上向き',low:'大きな買い物は明日へ。財布の紐を締める日'}},
+    {id:'love',label:'恋愛運',icon:'💗',advice:{high:'素直な一言が届く日。気になる人へ連絡してみて',mid:'穏やかな距離感が心地いい日。笑顔を忘れずに',low:'誤解が生まれやすい日。言葉を選んでゆっくりと'}},
+    {id:'work',label:'仕事・勉強運',icon:'📚',advice:{high:'集中力が冴える日。難しい課題から片付けよう',mid:'コツコツ進めると成果になる日。計画立てが吉',low:'疲れが出やすい日。休憩を挟んでペース配分を'}},
+    {id:'health',label:'健康運',icon:'🌿',advice:{high:'体が軽い日。少し歩くとさらに運気アップ',mid:'いつも通りの体調。水分と睡眠を意識して',low:'無理は禁物。早めに休んで明日に備えよう'}}
+  ];
+  const categories=catDefs.map(c=>{
+    const stars=starRoll();
+    return {id:c.id,label:c.label,icon:c.icon,stars,advice:c.advice[stars>=4?'high':stars===3?'mid':'low']};
+  });
+  const luckyItems=['星柄ボクサー','リボン付きショーツ','水玉トランクス','ねこ柄ブリーフ','虹色ボクサー','いちご柄ショーツ','王冠刺繍トランクス','花柄ボクサー','月と星のショーツ','宝石みたいなキラキラパンツ','羽根モチーフのトランクス','さくら柄ボクサー'];
+  const directions=['北','北東','東','南東','南','南西','西','北西'];
+  const luckyTimes=['朝7時ごろ','午前10時ごろ','お昼12時ごろ','午後3時ごろ','夕方6時ごろ','夜9時ごろ'];
+  const actions=['コレクションを眺める','お気に入りの一枚を育てる','深呼吸して空を見る','温かい飲み物をゆっくり飲む','部屋を少しだけ片付ける','好きな曲を1曲聴く','鏡の前で笑顔を作る','散歩で新しい道を通る'];
+  const best=categories.reduce((a,c)=>c.stars>a.stars?c:a,categories[0]);
+  const worst=categories.reduce((a,c)=>c.stars<a.stars?c:a,categories[0]);
+  const adviceLines=[
+    `今日は「${best.label}」が一番の追い風。${best.advice}。`,
+    worst.stars<=2?`一方で「${worst.label}」は少し慎重に。${worst.advice}。`:`全体にバランスのいい日。${message}。`,
+    `ラッキーカラーの${color}を取り入れて、${pick2(actions)}と運気が整うよ。`
+  ];
+  return {rank:rank.name,icon:rank.icon,coin:rank.coin,stars:rank.stars,color,motif,message,
+    categories,luckyItem:pick2(luckyItems),luckyNumber:1+Math.floor(rand2()*99),
+    luckyDirection:pick2(directions),luckyTime:pick2(luckyTimes),adviceLines};
+}
+function fortuneStars(n){return '★'.repeat(n)+'☆'.repeat(5-n)}
+let fortuneAnimating=false;
+function ensureFortuneStyle(){
+  if(document.getElementById('fortune-style'))return;
+  const st=document.createElement('style');st.id='fortune-style';
+  st.textContent=`
+  .fortune-overlay{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(60,20,70,.55);backdrop-filter:blur(4px)}
+  .fortune-card{width:min(440px,100%);max-height:88vh;overflow-y:auto;border-radius:24px;padding:22px 20px;background:linear-gradient(160deg,#fff8e6,#fff,#ffeef7);border:3px solid #ffd166;box-shadow:0 18px 50px rgba(90,30,110,.45);color:#714674;text-align:center;animation:fortune-card-in .45s cubic-bezier(.2,1.4,.4,1)}
+  @keyframes fortune-card-in{from{opacity:0;transform:translateY(26px) scale(.92)}to{opacity:1;transform:none}}
+  .fortune-spin-wrap{position:relative;height:190px;display:flex;align-items:center;justify-content:center}
+  .fortune-pants{font-size:96px;animation:fortune-spin 1.1s cubic-bezier(.3,.7,.4,1) infinite;filter:drop-shadow(0 10px 18px rgba(200,90,160,.45))}
+  @keyframes fortune-spin{0%{transform:rotateY(0) translateY(0) scale(1)}50%{transform:rotateY(180deg) translateY(-16px) scale(1.12)}100%{transform:rotateY(360deg) translateY(0) scale(1)}}
+  .fortune-orbit{position:absolute;inset:0;animation:fortune-orbit 2.2s linear infinite}
+  .fortune-orbit span{position:absolute;font-size:26px}
+  .fortune-orbit span:nth-child(1){top:4%;left:46%}
+  .fortune-orbit span:nth-child(2){top:38%;right:4%}
+  .fortune-orbit span:nth-child(3){bottom:4%;left:46%}
+  .fortune-orbit span:nth-child(4){top:38%;left:4%}
+  @keyframes fortune-orbit{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+  .fortune-glow{position:absolute;width:170px;height:170px;border-radius:50%;background:radial-gradient(circle,rgba(255,209,102,.75),rgba(255,209,102,0) 70%);animation:fortune-glow 1.1s ease-in-out infinite alternate}
+  @keyframes fortune-glow{from{transform:scale(.85);opacity:.6}to{transform:scale(1.15);opacity:1}}
+  .fortune-rank{font-size:52px;font-weight:900;line-height:1.1;background:linear-gradient(90deg,#e75480,#f5a623,#e75480);-webkit-background-clip:text;background-clip:text;color:transparent;animation:fortune-pop .6s cubic-bezier(.2,1.6,.4,1)}
+  @keyframes fortune-pop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+  .fortune-cat{display:flex;justify-content:space-between;gap:8px;text-align:left;padding:7px 10px;border-top:1px dashed #f3cfe4;font-size:14px}
+  .fortune-cat small{display:block;color:#9a6a96}
+  .fortune-stars{color:#f5a623;letter-spacing:2px;white-space:nowrap}
+  .fortune-close{margin-top:16px;padding:12px 34px;border:none;border-radius:999px;background:linear-gradient(90deg,#ff8fb8,#ffb35c);color:#fff;font-size:16px;font-weight:800;cursor:pointer;box-shadow:0 6px 16px rgba(230,110,160,.45)}
+  .fortune-close:active{transform:scale(.96)}
+  `;
+  document.head.append(st);
+}
+function fortuneResultHtml(f,granted){
+  const cats=f.categories.map(c=>`<div class="fortune-cat"><span>${c.icon} <b>${c.label}</b><small>${c.advice}</small></span><span class="fortune-stars">${fortuneStars(c.stars)}</span></div>`).join('');
+  return `<div style="font-size:15px">🔮 今日の運勢パンツ占い</div>`
+    +`<div class="fortune-rank">${f.icon} ${f.rank}</div>`
+    +`<div class="fortune-stars" style="font-size:24px">${fortuneStars(f.stars)}</div>`
+    +`<div style="margin:8px 0;font-size:15px">総合運 <b>${f.rank}</b>　占いボーナス 🪙 <b>${f.coin}コイン</b>${granted?' ゲット！':'（受取済み）'}</div>`
+    +`<div style="text-align:left;margin-top:10px">${cats}</div>`
+    +`<div style="margin-top:12px;padding:12px;border-radius:16px;background:#fff;border:1px solid #ffe3a3;text-align:left;font-size:14px;line-height:1.9">`
+    +`🎨 ラッキーカラー：<b>${f.color}</b><br>✨ ラッキーモチーフ：<b>${f.motif}</b><br>🩲 ラッキーアイテム：<b>${f.luckyItem}</b><br>🔢 ラッキーナンバー：<b>${f.luckyNumber}</b><br>🧭 ラッキー方位：<b>${f.luckyDirection}</b><br>⏰ ラッキータイム：<b>${f.luckyTime}</b></div>`
+    +`<div style="margin-top:12px;text-align:left;font-size:14px;line-height:1.8"><b>🌸 今日の過ごし方</b><br>${f.adviceLines.join('<br>')}</div>`;
+}
+function doFortune(){
+  if(fortuneAnimating)return;
+  const daily=ensureDaily();
+  if(!state.fortuneSeed){state.fortuneSeed=Math.random().toString(36).slice(2,10);save()}
+  const fortune=dailyFortune(daily.date);
+  const already=Boolean(daily.fortuneClaimed);
+  ensureFortuneStyle();
+  fortuneAnimating=true;
+  playSfx('gacha');
+  const overlay=document.createElement('div');
+  overlay.className='fortune-overlay';
+  overlay.innerHTML=`<div class="fortune-card"><div style="font-size:17px;font-weight:800">🔮 今日の運勢パンツ占い</div>`
+    +`<div class="fortune-spin-wrap"><div class="fortune-glow"></div><div class="fortune-orbit"><span>✨</span><span>⭐</span><span>🌙</span><span>💫</span></div><div class="fortune-pants">🩲</div></div>`
+    +`<div class="fortune-wait" style="font-size:16px;font-weight:700">運命の一枚を占っています…</div></div>`;
+  document.body.append(overlay);
+  const waitTexts=['運命の一枚を占っています…','星の巡りを読み取っています…','ラッキーカラーを探しています…'];
+  let wi=0;
+  const waitTimer=setInterval(()=>{wi=(wi+1)%waitTexts.length;const w=overlay.querySelector('.fortune-wait');if(w)w.textContent=waitTexts[wi]},800);
+  setTimeout(()=>{
+    clearInterval(waitTimer);
+    let granted=false;
+    if(!already&&!ensureDaily().fortuneClaimed){
+      ensureDaily().fortuneClaimed=true;
+      state.coins=(Number(state.coins)||0)+fortune.coin;
+      granted=true;
+      save();render();
+    }
+    playSfx(fortune.rank==='大吉'?'jackpot':'reveal');
+    overlay.querySelector('.fortune-card').innerHTML=fortuneResultHtml(fortune,granted)
+      +`<button class="fortune-close" type="button">とじる</button>`;
+    overlay.querySelector('.fortune-close').onclick=()=>{overlay.remove();fortuneAnimating=false};
+    overlay.onclick=e=>{if(e.target===overlay){overlay.remove();fortuneAnimating=false}};
+  },2400);
 }
 function showStackedToast(html){
   const toast=document.createElement('div');
@@ -97,9 +206,9 @@ function showStackedToast(html){
   document.body.append(toast);
   setTimeout(()=>toast.remove(),4200);
 }
-function claimDailyLoginAndFortune(){
-  const daily=ensureDaily();
-  let login=null,fortune=null;
+function claimDailyLogin(){
+  ensureDaily();
+  let login=null;
   const today=localDay();
   if(state.bonusDate!==today){
     const streak=nextLoginStreak(),reward=loginReward(streak);
@@ -107,13 +216,8 @@ function claimDailyLoginAndFortune(){
     state.coins=(Number(state.coins)||0)+reward;
     login={reward,streak};
   }
-  if(!daily.fortuneClaimed){
-    fortune=dailyFortune(today);
-    daily.fortuneClaimed=true;
-    state.coins=(Number(state.coins)||0)+fortune.coin;
-  }
-  if(login||fortune)save();
-  return {login,fortune};
+  if(login)save();
+  return {login};
 }
 function progressMission(id){
   const daily=ensureDaily();
@@ -155,12 +259,16 @@ function renderDailyPanel(){
   }).join('');
   const allDone=Boolean(daily.claimed.all);
   el.innerHTML=`<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><b style="font-size:16px">📅 今日の毎日セット</b><span>🔥 連続ログイン ${state.loginStreak||0}日</span></div>`
-    +`<div style="margin:10px 0;padding:10px 12px;border-radius:14px;background:#fff8e6;border:1px solid #ffe3a3">🔮 <b>今日の運勢パンツ占い：${fortune.icon} ${fortune.rank}</b>　ラッキーカラー <b>${fortune.color}</b>／ラッキーモチーフ <b>${fortune.motif}</b><br><small>${fortune.message}（占いボーナス 🪙 ${fortune.coin} ${daily.fortuneClaimed?'受取済み':''}）</small></div>`
+    +(daily.fortuneClaimed
+      ?`<div style="margin:10px 0;padding:10px 12px;border-radius:14px;background:#fff8e6;border:1px solid #ffe3a3">🔮 <b>今日の運勢パンツ占い：${fortune.icon} ${fortune.rank}</b> <span style="color:#f5a623">${fortuneStars(fortune.stars)}</span>　ラッキーカラー <b>${fortune.color}</b>／ラッキーモチーフ <b>${fortune.motif}</b><br><small>占いボーナス 🪙 ${fortune.coin} 受取済み</small><br><button id="fortune-button" type="button" style="margin-top:8px;padding:10px 22px;border:none;border-radius:999px;background:linear-gradient(90deg,#b388ff,#ff8fb8);color:#fff;font-size:15px;font-weight:800;cursor:pointer;box-shadow:0 5px 14px rgba(160,110,220,.45)">🔮 今日の占い結果を見る</button></div>`
+      :`<div style="margin:10px 0;padding:12px;border-radius:14px;background:linear-gradient(120deg,#f3e8ff,#fff8e6);border:1px solid #e3c8ff;text-align:center">🔮 <b>今日の運勢パンツ占い</b><br><small>総合運・ガチャ運・恋愛運まで本格占い＋ボーナスコイン</small><br><button id="fortune-button" type="button" style="margin-top:8px;padding:12px 30px;border:none;border-radius:999px;background:linear-gradient(90deg,#b388ff,#ff8fb8);color:#fff;font-size:16px;font-weight:800;cursor:pointer;box-shadow:0 6px 16px rgba(160,110,220,.5)">🔮 占いをする</button></div>`)
     +rows
     +`<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px dashed #f3cfe4"><span>${allDone?'✅':'🏆'} ミッション全達成ボーナス</span><b>${allDone?'受取済み':'🪙 '+DAILY_ALL_CLEAR_REWARD}</b></div>`
     +`<small>ミッションは日本時間0時にリセットされるよ</small>`;
+  const fortuneBtn=el.querySelector('#fortune-button');
+  if(fortuneBtn)fortuneBtn.onclick=doFortune;
 }
-function init(){const idleResult=claimIdleIncome();const dailyResult=claimDailyLoginAndFortune();items=window.PANTS_ITEMS;items.forEach((it,i)=>{it.id=String(i);it.name=it.name||titleFor(it.key)});render();renderGachaLineup();renderEventGacha();renderIdleIncomeInfo();renderDailyPanel();if(idleResult){save();showIdleIncomeToast(idleResult)}if(dailyResult.login)setTimeout(()=>showStackedToast(`<span>🎁</span><b>ログインボーナス（連続${dailyResult.login.streak}日）</b><strong>+${dailyResult.login.reward} コイン</strong><i>✨</i>`),idleResult?700:0);if(dailyResult.fortune)setTimeout(()=>showStackedToast(`<span>🔮</span><b>今日の運勢は${dailyResult.fortune.rank}！</b><strong>+${dailyResult.fortune.coin} コイン</strong><i>${dailyResult.fortune.icon}</i>`),idleResult?1400:700);setInterval(()=>{if(document.visibilityState==='visible')touchLastSeen()},60000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')touchLastSeen()});window.addEventListener('pagehide',touchLastSeen);$('#pull-one').onclick=()=>pull(1);$('#pull-ten').onclick=()=>pull(10);$('#reveal-again-one').onclick=()=>{closeReveal();setTimeout(()=>pull(1,lastPullMode,lastPullEventId),180)};$('#reveal-again-ten').onclick=()=>{closeReveal();setTimeout(()=>pull(10,lastPullMode,lastPullEventId),180)};$('#reveal-collection').onclick=()=>{closeReveal();$('#collection').scrollIntoView({behavior:'smooth'})};$('#skip-summon').onclick=skipSummon;$('#daily-bonus').onclick=claimLogin;$('#milestone-list').addEventListener('click',e=>{const b=e.target.closest('[data-milestone]');if(b)claimMilestone(Number(b.dataset.milestone))});$('#submit-outfit').onclick=submitOutfit;$('#start-factory').onclick=openFactory;$('#factory-start-button').onclick=startFactoryRound;$('#factory-close').onclick=closeFactory;$('#filter-owned').onclick=()=>{onlyOwned=!onlyOwned;$('#filter-owned').textContent=onlyOwned?'所持のみ　⌄':'すべて表示　⌄';renderGrid()};$('#close-modal').onclick=closeReveal;$('#pack-close').onclick=closeReveal;$('#reveal-done').onclick=()=>{closeReveal();$('.summon-panel').scrollIntoView({behavior:'smooth',block:'center'})};$('#skip-reveal').onclick=revealAll;$('#reveal-card').addEventListener('click',e=>{const tile=e.target.closest('.reveal-tile');if(!tile)return;if(tile.classList.contains('revealed'))showResultDetail(tile);else revealOne(tile)});$('#reveal-modal').onclick=e=>{if(e.target.classList.contains('modal-backdrop'))closeReveal()};$('#factory-modal').onclick=e=>{if(e.target.classList.contains('modal-backdrop'))closeFactory()};$('#pack-wrap').addEventListener('pointerdown',startCut);$('#pack-wrap').addEventListener('pointermove',moveCut);window.addEventListener('pointerup',()=>{cutting=false});$('#reset').onclick=()=>{if(confirm('コイン、コレクション、ログイン・チャレンジ記録をすべてリセットしますか？')){state={coins:120,owned:{},millionCoinsGranted:true,soundEnabled:state.soundEnabled!==false,lastSeenAt:Date.now()};save();render();renderSoundToggle()}}}
+function init(){const idleResult=claimIdleIncome();const dailyResult=claimDailyLogin();items=window.PANTS_ITEMS;items.forEach((it,i)=>{it.id=String(i);it.name=it.name||titleFor(it.key)});render();renderGachaLineup();renderEventGacha();renderIdleIncomeInfo();renderDailyPanel();if(idleResult){save();showIdleIncomeToast(idleResult)}if(dailyResult.login)setTimeout(()=>showStackedToast(`<span>🎁</span><b>ログインボーナス（連続${dailyResult.login.streak}日）</b><strong>+${dailyResult.login.reward} コイン</strong><i>✨</i>`),idleResult?700:0);setInterval(()=>{if(document.visibilityState==='visible')touchLastSeen()},60000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')touchLastSeen()});window.addEventListener('pagehide',touchLastSeen);$('#pull-one').onclick=()=>pull(1);$('#pull-ten').onclick=()=>pull(10);$('#reveal-again-one').onclick=()=>{closeReveal();setTimeout(()=>pull(1,lastPullMode,lastPullEventId),180)};$('#reveal-again-ten').onclick=()=>{closeReveal();setTimeout(()=>pull(10,lastPullMode,lastPullEventId),180)};$('#reveal-collection').onclick=()=>{closeReveal();$('#collection').scrollIntoView({behavior:'smooth'})};$('#skip-summon').onclick=skipSummon;$('#daily-bonus').onclick=claimLogin;$('#milestone-list').addEventListener('click',e=>{const b=e.target.closest('[data-milestone]');if(b)claimMilestone(Number(b.dataset.milestone))});$('#submit-outfit').onclick=submitOutfit;$('#start-factory').onclick=openFactory;$('#factory-start-button').onclick=startFactoryRound;$('#factory-close').onclick=closeFactory;$('#filter-owned').onclick=()=>{onlyOwned=!onlyOwned;$('#filter-owned').textContent=onlyOwned?'所持のみ　⌄':'すべて表示　⌄';renderGrid()};$('#close-modal').onclick=closeReveal;$('#pack-close').onclick=closeReveal;$('#reveal-done').onclick=()=>{closeReveal();$('.summon-panel').scrollIntoView({behavior:'smooth',block:'center'})};$('#skip-reveal').onclick=revealAll;$('#reveal-card').addEventListener('click',e=>{const tile=e.target.closest('.reveal-tile');if(!tile)return;if(tile.classList.contains('revealed'))showResultDetail(tile);else revealOne(tile)});$('#reveal-modal').onclick=e=>{if(e.target.classList.contains('modal-backdrop'))closeReveal()};$('#factory-modal').onclick=e=>{if(e.target.classList.contains('modal-backdrop'))closeFactory()};$('#pack-wrap').addEventListener('pointerdown',startCut);$('#pack-wrap').addEventListener('pointermove',moveCut);window.addEventListener('pointerup',()=>{cutting=false});$('#reset').onclick=()=>{if(confirm('コイン、コレクション、ログイン・チャレンジ記録をすべてリセットしますか？')){state={coins:120,owned:{},millionCoinsGranted:true,soundEnabled:state.soundEnabled!==false,lastSeenAt:Date.now()};save();render();renderSoundToggle()}}}
 function save(){localStorage.setItem('pantsGachaSave',JSON.stringify(state))}function render(){ $('#coins').textContent=state.coins;$('#owned-count').textContent=Object.values(state.owned).reduce((a,b)=>a+b,0);$('#progress').textContent=`${Object.keys(state.owned).length} / ${items.length}`;$('#item-count').textContent=`✧ 全${items.length}種類`;renderGrid();renderEarnings();if(window.pantsQuestReady)renderTrainingRoster()}
 const collectionMilestones=[{count:5,reward:100},{count:10,reward:200},{count:20,reward:400},{count:30,reward:700},{count:42,reward:1200},{count:60,reward:1800},{count:81,reward:3000},{count:122,reward:5000}];
 const outfitThemes=[
