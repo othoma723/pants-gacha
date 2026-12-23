@@ -496,3 +496,9 @@ footer button{border-radius:999px;border:1px solid #ecd9f0;background:#ffffffc9;
 .evo-close{margin-top:14px;border:none;cursor:pointer;padding:13px 34px;border-radius:999px;font-size:16px;font-weight:900;color:#4a1450;background:linear-gradient(120deg,#ffd76d,#ff9ecf);box-shadow:0 5px 18px rgba(255,160,90,.5)}
 @media (prefers-reduced-motion:reduce){
  .evo-action.evo-ready,.evo-badge.ready,.evo-inspection-btn.ready,.evo-sparkles,.evo-after,.evo-card{animation:none}}
+
+/* ===== チーム編成スロット解除＋低い順ソート (sort1) ===== */
+#quest-team-summary button.team-slot{position:relative;cursor:pointer;font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
+#quest-team-summary button.team-slot.filled:active{transform:scale(.96)}
+#quest-team-summary .team-slot-remove{position:absolute;top:2px;right:2px;width:16px;height:16px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:linear-gradient(135deg,#ff8fb8,#c86dd7);color:#fff;font-size:11px;font-weight:1000;line-height:1;box-shadow:0 1px 4px #8a4b9e55;pointer-events:none}
+@media(max-width:620px){#quest-team-summary .team-slot-remove{width:14px;height:14px;font-size:10px}}
