@@ -462,3 +462,37 @@ footer button{border-radius:999px;border:1px solid #ecd9f0;background:#ffffffc9;
 .collect-inspection-fav.active{background:linear-gradient(135deg,#ff8fc0,#b18cff);color:#fff}
 @media (min-width:760px){.collect-room-wall{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media (prefers-reduced-motion:reduce){.collect-room-slot.filled{transition:none}.collect-comp-bar i{transition:none}}
+
+/* 進化機能（2026-12-23） */
+.evo-action{transition:transform .15s ease,box-shadow .15s ease}
+.evo-action.evo-ready{background:linear-gradient(120deg,#ffd76d,#ff9ecf,#a78bfa);color:#4a1450;font-weight:900;box-shadow:0 4px 18px rgba(255,170,80,.55);animation:evoPulse 1.6s ease-in-out infinite}
+.evo-action:disabled{opacity:.55}
+@keyframes evoPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}
+.evo-status-line{margin-top:10px;padding:9px 12px;border-radius:14px;background:linear-gradient(110deg,#fff8e6,#fff0f8,#eef4ff);border:1px solid #f3d9a4;color:#7a4a12;font-size:13px;font-weight:800;text-align:center}
+.evo-badge{position:absolute;top:8px;left:8px;z-index:3;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:900;letter-spacing:.02em;pointer-events:none}
+.evo-badge.evolved{background:linear-gradient(120deg,#ffe9a8,#ffc2dd);color:#7a4a12;box-shadow:0 2px 8px rgba(200,140,40,.35)}
+.evo-badge.ready{background:linear-gradient(120deg,#ffd76d,#ff9ecf);color:#4a1450;box-shadow:0 2px 10px rgba(255,150,90,.55);animation:evoPulse 1.6s ease-in-out infinite}
+.evo-badge.room{top:6px;left:6px;padding:2px 6px;font-size:12px}
+.item-card,.collect-room-slot{position:relative}
+.evo-inspection-extra{margin-top:10px;display:grid;gap:8px;justify-items:center}
+.evo-inspection-status{padding:8px 12px;border-radius:14px;background:linear-gradient(110deg,#fff8e6,#fff0f8);border:1px solid #f3d9a4;color:#7a4a12;font-size:13px;font-weight:800;text-align:center;max-width:100%}
+.evo-inspection-btn{border:none;cursor:pointer;padding:11px 22px;border-radius:999px;font-size:15px;font-weight:900;background:linear-gradient(120deg,#fff,#ffeef7);color:#8a3a6b;box-shadow:0 3px 12px rgba(180,90,140,.3)}
+.evo-inspection-btn.ready{background:linear-gradient(120deg,#ffd76d,#ff9ecf,#a78bfa);color:#4a1450;animation:evoPulse 1.6s ease-in-out infinite}
+.evo-overlay{position:fixed;inset:0;z-index:120;display:grid;place-items:center;padding:18px;background:radial-gradient(circle at 50% 35%,rgba(255,230,170,.5),rgba(40,16,60,.78) 65%);backdrop-filter:blur(3px)}
+.evo-sparkles{position:absolute;inset:0;display:grid;place-items:center;font-size:30px;letter-spacing:1.2em;color:#ffe9a8;opacity:.8;pointer-events:none;animation:evoTwinkle 1.8s ease-in-out infinite}
+@keyframes evoTwinkle{0%,100%{opacity:.35;transform:scale(.98)}50%{opacity:.9;transform:scale(1.02)}}
+.evo-card{position:relative;width:min(430px,100%);max-height:92dvh;overflow:auto;text-align:center;padding:22px 18px;border-radius:26px;background:linear-gradient(160deg,#fffdf5,#fff0f8 55%,#eef4ff);border:2px solid #f3d9a4;box-shadow:0 18px 50px rgba(60,20,80,.45);animation:evoCardIn .55s cubic-bezier(.2,1.4,.4,1)}
+@keyframes evoCardIn{from{opacity:0;transform:translateY(26px) scale(.92)}to{opacity:1;transform:none}}
+.evo-kicker{letter-spacing:.35em;font-weight:900;color:#c98a1b;font-size:12px}
+.evo-stage{display:flex;align-items:center;justify-content:center;gap:8px;margin:14px 0 6px}
+.evo-stage img{width:38%;max-width:150px;aspect-ratio:1;object-fit:cover;border-radius:18px;box-shadow:0 6px 20px rgba(120,70,40,.25)}
+.evo-before{opacity:.75;filter:saturate(.75)}
+.evo-after{animation:evoAfterGlow 1.6s ease-in-out infinite}
+@keyframes evoAfterGlow{0%,100%{transform:scale(1);box-shadow:0 6px 20px rgba(255,190,80,.45)}50%{transform:scale(1.05);box-shadow:0 8px 34px rgba(255,170,220,.75)}}
+.evo-arrow{font-size:26px;color:#c98a1b;font-weight:900}
+.evo-card h2{margin:8px 0 4px;font-size:21px;color:#5a2a6b}
+.evo-card p{margin:4px 0;color:#7a5a86;font-size:14px;line-height:1.6}
+.evo-stat-note{font-weight:900;color:#b06a00!important}
+.evo-close{margin-top:14px;border:none;cursor:pointer;padding:13px 34px;border-radius:999px;font-size:16px;font-weight:900;color:#4a1450;background:linear-gradient(120deg,#ffd76d,#ff9ecf);box-shadow:0 5px 18px rgba(255,160,90,.5)}
+@media (prefers-reduced-motion:reduce){
+ .evo-action.evo-ready,.evo-badge.ready,.evo-inspection-btn.ready,.evo-sparkles,.evo-after,.evo-card{animation:none}}

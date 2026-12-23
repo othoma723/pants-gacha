@@ -1219,3 +1219,240 @@ finishQuestBattle=function(won){
  renderGrid();};
 collectRenderPanels();
 renderGrid();
+
+/* 進化機能（2026-12-23）: Lv.10で進化。進化後イラストはDrive pants/進化後 のとうま作画像。
+   イラスト未着のアイテムも進化でき（ステータス+25%）、見た目は準備中として進化前を表示。
+   画像が増えたら evolution-data を再生成するだけで自動的に対応する（key対応表方式）。 */
+const EVO_LEVEL=10;
+const EVO_STAT_MUL=1.25;
+function evoEnsureState(){
+ if(!state.evolution||typeof state.evolution!=='object')state.evolution={};
+ return state.evolution}
+evoEnsureState();
+function evoRecord(id){return evoEnsureState()[String(id)]||null}
+function evoIsEvolved(id){const r=evoRecord(id);return !!(r&&r.evolved)}
+function evoImageFor(it){return (window.PANTS_EVOLUTION||{})[it.key]||null}
+function evoHasImage(it){return !!evoImageFor(it)}
+function evoForm(it){
+ if(!evoIsEvolved(it.id))return 'base';
+ const r=evoRecord(it.id);
+ if(r&&r.form==='base')return 'base';
+ return evoHasImage(it)?'evo':'base'}
+function evoLevel(id){return Number(state.pantsGrowth?.[String(id)]?.level)||1}
+function evoCanEvolve(it){return !!state.owned[it.id]&&evoLevel(it.id)>=EVO_LEVEL&&!evoIsEvolved(it.id)}
+function evoStatusText(it){
+ if(evoIsEvolved(it.id)){
+  if(!evoHasImage(it))return '🌟 進化済み（進化後イラスト準備中）・ステータス+25%';
+  return evoForm(it)==='evo'?'🌟 進化済み（進化後の姿）・ステータス+25%':'🌟 進化済み（進化前の姿で表示中）・ステータス+25%'}
+ if(evoCanEvolve(it))return '🌟 Lv.'+EVO_LEVEL+'到達！進化できるよ';
+ return '🌟 進化はLv.'+EVO_LEVEL+'で解放（あと'+(EVO_LEVEL-evoLevel(it.id))+'）'}
+/* item.src を現在の姿に応じて返す（図鑑・バトル・お気に入り部屋・拡大観察など全表示に反映） */
+items.forEach(it=>{
+ if(it._evoBaseSrc!==undefined)return;
+ let base=it.src;
+ Object.defineProperty(it,'_evoBaseSrc',{get:()=>base,set:v=>{base=v},configurable:true});
+ Object.defineProperty(it,'src',{
+  get:()=>{try{return evoForm(it)==='evo'?evoImageFor(it):base}catch(e){return base}},
+  set:v=>{base=v},
+  configurable:true,enumerable:true})});
+/* 進化でステータス+25%（愛着度ボーナスの上に乗る） */
+const evoOrigPantsStats=pantsStats;
+pantsStats=function(item){
+ const s=evoOrigPantsStats(item);
+ if(!evoIsEvolved(item.id))return s;
+ return {hp:s.hp*EVO_STAT_MUL,atk:s.atk*EVO_STAT_MUL,def:s.def*EVO_STAT_MUL}};
+function evoRefreshAll(){
+ try{renderGrid()}catch(e){}
+ try{renderFighterProfile()}catch(e){}
+ try{renderDungeonFighters()}catch(e){}
+ try{renderTrainingRoster()}catch(e){}
+ if(typeof battle!=='undefined'&&battle){try{renderBattleTeamCards();updateBattleUi()}catch(e){}}}
+function evoDoEvolve(id){
+ const it=items.find(x=>x.id===String(id));
+ if(!it||!evoCanEvolve(it))return false;
+ evoEnsureState()[String(id)]={evolved:true,form:'evo'};
+ save();playSfx('jackpot');
+ evoRefreshAll();
+ evoShowOverlay(it);
+ const modal=document.getElementById('pants-inspection');
+ if(modal&&!modal.classList.contains('hidden')&&evoInspectionId===String(id))openPantsInspection(id);
+ return true}
+function evoToggleForm(id){
+ const it=items.find(x=>x.id===String(id));
+ if(!it||!evoIsEvolved(id)||!evoHasImage(it))return false;
+ const r=evoEnsureState()[String(id)];
+ r.form=evoForm(it)==='evo'?'base':'evo';
+ save();playSfx('flip');
+ evoRefreshAll();
+ const modal=document.getElementById('pants-inspection');
+ if(modal&&!modal.classList.contains('hidden')&&evoInspectionId===String(id))openPantsInspection(id);
+ return true}
+function evoShowOverlay(it){
+ document.querySelector('.evo-overlay')?.remove();
+ const overlay=document.createElement('section');
+ overlay.className='evo-overlay';
+ overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');
+ overlay.setAttribute('aria-label',it.name+'の進化');
+ const has=evoHasImage(it);
+ overlay.innerHTML=
+  '<div class="evo-sparkles" aria-hidden="true">✦　✧　★　✦　🌟　✧　★</div>'+
+  '<article class="evo-card r-'+it.rarity+'">'+
+  '<small class="evo-kicker">EVOLUTION!</small>'+
+  '<div class="evo-stage">'+
+   '<img class="evo-before" src="'+encodeURI(it._evoBaseSrc)+'" alt="">'+
+   '<span class="evo-arrow" aria-hidden="true">➜</span>'+
+   '<img class="evo-after" src="'+encodeURI(has?evoImageFor(it):it._evoBaseSrc)+'" alt="'+esc(it.name)+'（進化後）">'+
+  '</div>'+
+  '<h2>🌟 '+esc(it.name)+' が進化した！</h2>'+
+  '<p>'+(has?'新しい姿を手に入れたよ。進化前の姿にもいつでも戻せるよ。':'進化後イラストは準備中。届いたら自動で新しい姿になるよ。')+'</p>'+
+  '<p class="evo-stat-note">ステータス +25%（HP・攻撃・防御）</p>'+
+  '<button type="button" class="evo-close">やったー！</button>'+
+  '</article>';
+ document.body.append(overlay);
+ if(typeof confetti==='function')try{confetti('#ffd76d',1.2)}catch(e){}
+ overlay.addEventListener('click',e=>{
+  if(e.target===overlay||e.target.closest('.evo-close'))overlay.remove()});}
+/* 育成画面: 進化ボタン＋姿切替ボタン＋状態表示 */
+function evoEnsureTrainingButtons(){
+ const actions=document.querySelector('.training-actions');
+ if(!actions)return null;
+ let btn=document.getElementById('evolve-button');
+ if(!btn){
+  btn=document.createElement('button');
+  btn.type='button';btn.id='evolve-button';btn.className='dungeon-action evo-action';
+  actions.appendChild(btn);
+  btn.addEventListener('click',()=>{
+   const id=$('#fighter-select')?.value||state.questFighter;
+   const it=items.find(x=>x.id===String(id));
+   if(!it)return;
+   if(evoCanEvolve(it))evoDoEvolve(it.id);
+   else if(evoIsEvolved(it.id)&&evoHasImage(it))evoToggleForm(it.id)})}
+ return btn}
+function evoSyncTraining(){
+ const btn=evoEnsureTrainingButtons();
+ const id=$('#fighter-select')?.value||state.questFighter;
+ const it=items.find(x=>x.id===String(id));
+ if(btn){
+  if(!it){btn.disabled=true;btn.textContent='🌟 進化'}
+  else if(evoCanEvolve(it)){btn.disabled=false;btn.classList.add('evo-ready');btn.textContent='🌟 進化する！'}
+  else if(evoIsEvolved(it.id)&&evoHasImage(it)){btn.disabled=false;btn.classList.remove('evo-ready');btn.textContent=evoForm(it)==='evo'?'↩ 進化前の姿に戻す':'🌟 進化後の姿にする'}
+  else if(evoIsEvolved(it.id)){btn.disabled=true;btn.classList.remove('evo-ready');btn.textContent='🌟 進化済み（イラスト準備中）'}
+  else{btn.disabled=true;btn.classList.remove('evo-ready');btn.textContent='🌟 進化（Lv.'+EVO_LEVEL+'で解放）'}}
+ const profile=$('#fighter-profile');
+ if(profile&&it){
+  let line=profile.querySelector('.evo-status-line');
+  if(!line){line=document.createElement('div');line.className='evo-status-line';profile.appendChild(line)}
+  line.textContent=evoStatusText(it);
+  const showcase=profile.querySelector('.fighter-showcase strong');
+  if(showcase&&evoIsEvolved(it.id))showcase.textContent=it.name+' 🌟'}}
+const evoOrigRenderFighterProfile=renderFighterProfile;
+renderFighterProfile=function(){evoOrigRenderFighterProfile();evoSyncTraining()};
+/* Lv.10到達の瞬間に知らせる */
+const evoOrigTrainQuestFighter=trainQuestFighter;
+trainQuestFighter=function(){
+ const id=$('#fighter-select')?.value;
+ const before=id?evoLevel(id):1;
+ evoOrigTrainQuestFighter();
+ if(!id)return;
+ const it=items.find(x=>x.id===String(id));
+ if(it&&before<EVO_LEVEL&&evoLevel(id)>=EVO_LEVEL&&!evoIsEvolved(id)){
+  playSfx('jackpot');
+  if(typeof showStackedToast==='function')
+   setTimeout(()=>showStackedToast('<span>🌟</span><b>'+esc(it.name)+' がLv.'+EVO_LEVEL+'に！</b><strong>進化できるようになったよ</strong><i>✨</i>'),350)}
+ evoSyncTraining()};
+/* 図鑑・お気に入り部屋にバッジ */
+function evoBadgeFor(it){
+ if(evoIsEvolved(it.id))return '<span class="evo-badge evolved">🌟進化</span>';
+ if(evoCanEvolve(it))return '<span class="evo-badge ready">進化可能！</span>';
+ return ''}
+const evoOrigRenderGrid=renderGrid;
+renderGrid=function(){
+ evoOrigRenderGrid();
+ document.querySelectorAll('#collection-grid .item-card:not(.locked)').forEach(card=>{
+  const it=items.find(x=>x.id===card.dataset.itemId);
+  if(!it)return;
+  const badge=evoBadgeFor(it);
+  if(badge)card.insertAdjacentHTML('beforeend',badge)});
+ document.querySelectorAll('.collect-room-slot.filled').forEach(slot=>{
+  const it=items.find(x=>x.id===slot.dataset.roomItem);
+  if(it&&evoIsEvolved(it.id))slot.insertAdjacentHTML('beforeend','<span class="evo-badge evolved room">🌟</span>')})};
+/* 育成一覧・チーム編成・バトルカードに印 */
+const evoOrigRenderTrainingRoster=renderTrainingRoster;
+renderTrainingRoster=function(){
+ evoOrigRenderTrainingRoster();
+ document.querySelectorAll('[data-train-id]').forEach(b=>{
+  const it=items.find(x=>x.id===b.dataset.trainId);
+  const small=b.querySelector('small');
+  if(it&&small&&evoIsEvolved(it.id)&&!small.dataset.evoMark){small.dataset.evoMark='1';small.textContent+=' · 🌟進化'}
+  else if(it&&small&&evoCanEvolve(it)&&!small.dataset.evoMark){small.dataset.evoMark='1';small.textContent+=' · 🌟進化可能'}})};
+const evoOrigRenderDungeonFighters=renderDungeonFighters;
+renderDungeonFighters=function(){
+ evoOrigRenderDungeonFighters();
+ document.querySelectorAll('[data-quest-fighter]').forEach(b=>{
+  const it=items.find(x=>x.id===b.dataset.questFighter);
+  const small=b.querySelector('small');
+  if(it&&small&&evoIsEvolved(it.id)&&!small.dataset.evoMark){small.dataset.evoMark='1';small.textContent+=' · 🌟進化'}})};
+const evoOrigRenderBattleCards=renderBattleTeamCards;
+renderBattleTeamCards=function(){
+ evoOrigRenderBattleCards();
+ if(typeof battle==='undefined'||!battle)return;
+ battle.team.forEach(m=>{
+  const small=document.querySelector('[data-member-card="'+m.item.id+'"] .team-card-name small');
+  if(small&&evoIsEvolved(m.item.id)&&!small.dataset.evoMark){small.dataset.evoMark='1';small.textContent+=' · 🌟'}})};
+/* 拡大観察: 進化状態・切替ボタン・HD画像（進化後も高解像度） */
+let evoInspectionId=null;
+let evoHdToken=0;
+function evoLoadInspectionHd(it){
+ const img=document.getElementById('inspection-image');
+ if(!img)return;
+ const form=evoForm(it);
+ const token=++evoHdToken;
+ const apply=src=>{
+  if(token!==evoHdToken||evoInspectionId!==String(it.id))return;
+  if(src&&img.getAttribute('src')!==src)img.src=src};
+ if(String(it._evoBaseSrc).startsWith('data:')){
+  /* GitHub版: HDは pants-hd-data/<key>[_evo].js を遅延読み込み */
+  const hdKey=it.key+(form==='evo'?'_evo':'');
+  const cached=(window.__PANTS_HD__||{})[hdKey];
+  if(cached){apply(cached);return}
+  const sc=document.createElement('script');
+  sc.src='pants-hd-data/'+hdKey+'.js?v=evo1';
+  sc.onload=()=>apply((window.__PANTS_HD__||{})[hdKey]);
+  sc.onerror=()=>{};
+  document.head.append(sc);
+ }else if(form==='evo'){
+  const hd=(window.PANTS_EVOLUTION_HD||{})[it.key];
+  if(hd)apply(encodeURI(hd));
+ }}
+function evoSyncInspection(){
+ const modal=document.getElementById('pants-inspection');
+ if(!modal||!evoInspectionId)return;
+ const it=items.find(x=>x.id===evoInspectionId);
+ if(!it)return;
+ let box=modal.querySelector('.evo-inspection-extra');
+ if(!box){
+  box=document.createElement('div');box.className='evo-inspection-extra';
+  const anchor=modal.querySelector('.collect-inspection-extra')||modal.querySelector('#inspection-count');
+  if(anchor)anchor.after(box);else modal.querySelector('.inspection-card')?.appendChild(box)}
+ let action='';
+ if(evoCanEvolve(it))action='<button type="button" class="evo-inspection-btn ready" data-evo-action="evolve">🌟 進化する！</button>';
+ else if(evoIsEvolved(it.id)&&evoHasImage(it))action='<button type="button" class="evo-inspection-btn" data-evo-action="toggle">'+(evoForm(it)==='evo'?'↩ 進化前の姿に戻す':'🌟 進化後の姿にする')+'</button>';
+ box.innerHTML='<div class="evo-inspection-status">'+esc(evoStatusText(it))+'</div>'+action;
+ const nameEl=document.getElementById('inspection-name');
+ if(nameEl)nameEl.textContent=it.name+(evoIsEvolved(it.id)?' 🌟':'');
+ evoLoadInspectionHd(it)}
+document.addEventListener('click',e=>{
+ const b=e.target instanceof Element?e.target.closest('[data-evo-action]'):null;
+ if(!b||!evoInspectionId)return;
+ e.preventDefault();e.stopPropagation();
+ if(b.dataset.evoAction==='evolve')evoDoEvolve(evoInspectionId);
+ else evoToggleForm(evoInspectionId);
+},true);
+const evoOrigOpenInspection=openPantsInspection;
+openPantsInspection=function(id){
+ evoInspectionId=String(id);
+ evoOrigOpenInspection(id);
+ evoSyncInspection()};
+evoEnsureTrainingButtons();
+evoSyncTraining();
+renderGrid();
