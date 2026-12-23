@@ -69,3 +69,39 @@ html,body{max-width:100%;overflow-x:clip}
 @media(max-width:600px){.event-pickup-grid{grid-template-columns:repeat(2,1fr)}.event-pickup-card img{height:105px}}
 
 .past-events-wrap{margin-top:16px;border-top:2px dashed #e8cfa0;padding-top:14px}.past-events-button{width:100%;padding:13px;border:2px solid #d9a441;border-radius:14px;background:linear-gradient(135deg,#fff3d6,#ffe3ef);font-weight:900;color:#7a4a12;cursor:pointer;font-size:15px}.past-event-block{margin-top:14px;padding:14px;border:1px solid #f0d9a8;border-radius:16px;background:#fffdf6}.past-event-block h3{margin:2px 0;font-size:17px;color:#5b4632}
+
+/* ===== 10連スマホ表示: 2列x5行を1画面に収める＋開封完了まで遷移ロック (2026-12-23) ===== */
+.reveal-actions .again-button:disabled,#close-modal:disabled,#pack-close:disabled{opacity:.4;filter:grayscale(.7);cursor:not-allowed;box-shadow:none}
+.reveal-actions .again-button:disabled:active{transform:none}
+@media(max-width:620px){
+#reveal-modal.multi-reveal:not(.hidden){padding:6px}
+#reveal-modal .reveal-content.multi-reveal{width:100%;max-width:calc(100vw - 12px)!important;height:calc(100dvh - 12px);max-height:calc(100dvh - 12px);padding:8px 8px 10px;overflow:hidden!important;display:flex;flex-direction:column;align-items:stretch;gap:4px;box-sizing:border-box}
+#reveal-modal .reveal-content.multi-reveal .reveal-label{font-size:9px;line-height:1.1;flex:none}
+#reveal-modal .reveal-content.multi-reveal .reveal-title{font-size:20px;line-height:1.15;margin:0;flex:none}
+#reveal-modal .reveal-content.multi-reveal .reveal-extra{font-size:10px;line-height:1.3;min-height:0;margin:0;flex:none}
+#reveal-modal .reveal-content.multi-reveal .skip-reveal{padding:6px 14px;margin:0 auto;font-size:12px;flex:none}
+#reveal-modal .reveal-content.multi-reveal #reveal-card{flex:1 1 auto;min-height:0;height:auto!important;width:100%;margin:0}
+#reveal-modal .reveal-content.multi-reveal .reveal-grid{height:100%;grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-template-rows:repeat(5,minmax(0,1fr));gap:6px;padding:0}
+#reveal-modal .reveal-content.multi-reveal .reveal-tile{height:100%;min-height:0;aspect-ratio:auto}
+#reveal-modal .reveal-content.multi-reveal .tile-front b{font-size:22px}
+#reveal-modal .reveal-content.multi-reveal .tile-front small{font-size:7px}
+#reveal-modal .reveal-content.multi-reveal .tile-back{padding:4px 4px 16px;gap:1px;justify-content:center}
+#reveal-modal .reveal-content.multi-reveal .tile-back img{flex:1 1 auto;min-height:0;height:auto;width:100%;max-height:calc(100% - 46px)}
+#reveal-modal .reveal-content.multi-reveal .tile-back strong{font-size:10px;line-height:1.15;-webkit-line-clamp:1;flex:none}
+#reveal-modal .reveal-content.multi-reveal .tile-back small{font-size:8px;flex:none}
+#reveal-modal .reveal-content.multi-reveal .tile-back em{font-size:8px;padding:1px 4px;top:3px;right:3px}
+#reveal-modal .reveal-content.multi-reveal .tile-back .result-stamp{font-size:7px;top:3px}
+#reveal-modal .reveal-content.multi-reveal .duplicate-note{font-size:7px;padding:1px 4px;bottom:2px}
+#reveal-modal .reveal-content.multi-reveal .reveal-name,#reveal-modal .reveal-content.multi-reveal .reveal-rarity{display:none}
+#reveal-modal .reveal-content.multi-reveal .reveal-actions{flex:none;flex-wrap:nowrap;gap:6px;margin:2px 0 0}
+#reveal-modal .reveal-content.multi-reveal .reveal-actions .again-button{flex:1 1 0;min-width:0;min-height:40px;padding:6px 4px;font-size:11px;line-height:1.2}
+}
+@media(max-height:500px) and (min-width:621px){
+#reveal-modal .reveal-content.multi-reveal{height:calc(100dvh - 12px);max-height:calc(100dvh - 12px);overflow:hidden!important;display:flex;flex-direction:column;gap:3px;padding:8px 12px}
+#reveal-modal .reveal-content.multi-reveal #reveal-card{flex:1 1 auto;min-height:0;height:auto!important;margin:0}
+#reveal-modal .reveal-content.multi-reveal .reveal-grid{height:100%;grid-template-rows:repeat(2,minmax(0,1fr))}
+#reveal-modal .reveal-content.multi-reveal .reveal-tile{height:100%;min-height:0;aspect-ratio:auto}
+#reveal-modal .reveal-content.multi-reveal .tile-back img{flex:1 1 auto;min-height:0;height:auto;max-height:calc(100% - 40px)}
+#reveal-modal .reveal-content.multi-reveal .reveal-actions{flex:none;flex-wrap:nowrap;margin:2px 0 0}
+#reveal-modal .reveal-content.multi-reveal .reveal-actions .again-button{min-height:36px;padding:5px 8px;font-size:11px}
+}
