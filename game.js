@@ -731,7 +731,7 @@ function wakuRenderHeroPickup(){
  const pants=document.querySelector('.hero-pants');
  if(!lr){root.innerHTML='';if(pants)pants.style.visibility='';return}
  if(pants)pants.style.visibility='hidden';
- root.innerHTML=`<button type="button" class="hero-pickup-button" aria-label="ピックアップLR ${esc(lr.name)} を見る"><span class="hero-pickup-glow"></span><img decoding="async" src="${encodeURI(lr.src)}" alt="${esc(lr.name)}"><span class="hero-pickup-caption">🌈 ピックアップLR<br><b>${esc(lr.name)}</b></span></button>`;
+ root.innerHTML=`<div class="hero-pickup-stage"><span class="hero-pickup-glow" aria-hidden="true"></span><span class="hero-pickup-ring" aria-hidden="true"></span><button type="button" class="hero-pickup-button" aria-label="ピックアップLR ${esc(lr.name)} を見る"><span class="hero-pickup-card"><img decoding="async" src="${encodeURI(lr.src)}" alt="${esc(lr.name)}"></span><span class="hero-pickup-caption">🌈 ピックアップLR<br><b>${esc(lr.name)}</b></span></button></div>`;
  root.querySelector('button').onclick=()=>{document.getElementById('event-gacha-panel')?.scrollIntoView({behavior:'smooth',block:'start'})}}
 function wakuInit(){wakuRenderPity();wakuRenderSparkShop();wakuRenderHeroPickup()}
 wakuInit();
