@@ -105,3 +105,100 @@ html,body{max-width:100%;overflow-x:clip}
 #reveal-modal .reveal-content.multi-reveal .reveal-actions{flex:none;flex-wrap:nowrap;margin:2px 0 0}
 #reveal-modal .reveal-content.multi-reveal .reveal-actions .again-button{min-height:36px;padding:5px 8px;font-size:11px}
 }
+
+/* ===== ガチャ演出 最適化＋アップグレード (2026-12-23, cache fx1) =====
+   方針: アニメーションは transform/opacity のみ。filter・backdrop-filter・
+   巨大box-shadowの再描画を止め、光は静的なグラデーション＋opacityで表現する。 */
+
+/* 全画面 backdrop blur はスマホで最も重い部類。暗幕グラデーションに置換 */
+#reveal-modal .modal-backdrop{backdrop-filter:none;-webkit-backdrop-filter:none;background:radial-gradient(circle at 50% 32%,#4a2c66d9,#1d1130f2 72%)}
+.result-detail{backdrop-filter:none;-webkit-backdrop-filter:none;background:#1c112acc}
+
+/* 光の放射レイヤー: inset:-20%(約2倍面積)+mix-blend+blurアニメ → 等倍・合成なし・transform/opacityのみ */
+#reveal-modal.summoning-burst:before,#reveal-modal.reveal-blast:before{inset:0;mix-blend-mode:normal;will-change:transform,opacity}
+#reveal-modal.summoning-burst:before{animation:fx-sky-flare 1.45s cubic-bezier(.16,1,.3,1) both}
+#reveal-modal.reveal-blast:before{animation:fx-sky-flare 1.1s cubic-bezier(.12,.8,.22,1) both}
+@keyframes fx-sky-flare{0%{opacity:0;transform:scale(.62) rotate(-14deg)}22%{opacity:.95}100%{opacity:0;transform:scale(1.18) rotate(9deg)}}
+
+/* 召喚パネルの filter アニメを停止（静的な影・色は維持）。回転はtransformのみ */
+.summon-panel.summon-pulse{animation:none;filter:none}
+.summon-panel.summon-pulse:after{animation:fx-rune-spin 1.45s cubic-bezier(.16,1,.3,1) both}
+.summon-panel.summon-pulse .gate-ring{animation:fx-gate-spin 1.45s cubic-bezier(.16,1,.3,1) both;filter:none}
+.summon-panel.summon-pulse .gate-core{animation:fx-gate-core .85s .06s cubic-bezier(.12,1.6,.28,1) both;filter:none}
+.summon-panel.summon-pulse .summon-button{animation:none}
+@keyframes fx-rune-spin{0%{transform:rotate(0) scale(.92);opacity:.55}45%{opacity:1}100%{transform:rotate(140deg) scale(1.22);opacity:.8}}
+@keyframes fx-gate-spin{0%{transform:scale(.74) rotate(-50deg)}40%{transform:scale(1.16) rotate(100deg)}100%{transform:scale(1) rotate(360deg)}}
+@keyframes fx-gate-core{0%{transform:scale(.5)}68%{transform:scale(1.2)}100%{transform:scale(1)}}
+.summon-panel .gate{filter:none}
+.summon-panel:before{filter:none;background:radial-gradient(ellipse,#a733ee40,transparent 68%)}
+
+/* パック: drop-shadow/brightnessアニメ → transformの溜め＋静的グロー。
+   レアリティが高いほど小刻みに震えて溜める（予告のワクワク） */
+.package-stage.arrived{animation:none}
+.package-stage.arrived .pack{filter:none;animation:none}
+.pack-glow{filter:none;background:radial-gradient(ellipse,#e879f955,transparent 68%);transition:opacity .45s}
+#package-stage.rarity-SR .pack-glow,#package-stage.rarity-UR .pack-glow,#package-stage.rarity-LR .pack-glow{opacity:1}
+#package-stage.rarity-UR .pack{animation:fx-pack-charge .62s ease-in-out infinite alternate}
+#package-stage.rarity-LR .pack{animation:fx-pack-charge .42s ease-in-out infinite alternate}
+@keyframes fx-pack-charge{from{transform:translateX(-50%) rotate(-1.1deg) scale(1)}to{transform:translateX(-50%) rotate(1.1deg) scale(1.035)}}
+.package-stage.opened .pack{animation:fx-pack-burst .8s cubic-bezier(.18,.85,.25,1) both}
+@keyframes fx-pack-burst{0%{transform:translateX(-50%) scale(1)}22%{transform:translateX(-50%) scale(1.09) rotate(1.5deg)}100%{transform:translateX(-50%) scale(1.02)}}
+.package-stage.opened:after{inset:-12%;animation:fx-supernova .75s cubic-bezier(.1,.8,.2,1) both;will-change:transform,opacity}
+@keyframes fx-supernova{0%{opacity:0;transform:scale(.3) rotate(-16deg)}26%{opacity:1}100%{opacity:0;transform:scale(1.2) rotate(14deg)}}
+.modal.lr #package-stage{box-shadow:0 0 0 5px #fff9,0 0 42px #fff1a6,0 0 74px #8deaff88}
+.modal.ur #package-stage{box-shadow:0 0 0 4px #fff9,0 0 52px #ffd66dbb}
+.modal.sr #package-stage{box-shadow:0 0 0 4px #fff9,0 0 46px #d880f277}
+
+/* はさみ・切れ目・メーター: left/top/width のレイアウト更新 → transformのみ */
+.scissors-cursor{left:0;top:0;filter:none;transition:none;transform:translate(var(--fx-sx,-100px),var(--fx-sy,-100px)) translate(-50%,-55%) rotate(-20deg);will-change:transform}
+.pack-wrap.cutting .pack{filter:none}
+.pack-rip{width:calc(100% - 70px);transform:scaleX(0);transform-origin:left center;box-shadow:0 0 8px 2px #fff1a9}
+.cut-meter div{width:100%;transform:scaleX(0);transform-origin:left center;transition:none;box-shadow:none}
+
+/* 結果画面: 巨大box-shadowと無限filterアニメを軽量化。登場はtransform/opacityのみ */
+.modal.lr .reveal-content{box-shadow:0 0 0 6px #fff9,0 0 34px #fff6a8,0 18px 54px #8d64a533}
+.modal.ur .reveal-content{box-shadow:0 0 0 6px #fff9,0 0 36px #ffdf78,0 18px 54px #8d64a533}
+.modal.sr .reveal-content{box-shadow:0 0 0 5px #fff9,0 0 32px #f1a0ee99,0 18px 54px #8d64a533}
+.reveal-content.reveal-blast{animation:fx-reveal-impact .72s cubic-bezier(.12,1.25,.25,1) both}
+#reveal-modal.lr .reveal-content{animation:fx-reveal-impact .78s cubic-bezier(.16,1.1,.3,1) both}
+@keyframes fx-reveal-impact{0%{opacity:0;transform:translateY(30px) scale(.78)}68%{opacity:1;transform:translateY(-4px) scale(1.03)}100%{opacity:1;transform:translateY(0) scale(1)}}
+.modal.lr .reveal-title{animation:none;filter:none;text-shadow:0 2px 14px #ffcf6f88}
+.modal.ur .reveal-title{animation:fx-title-land .6s cubic-bezier(.16,1.35,.3,1) both;filter:none;text-shadow:0 2px 14px #ffc95b88}
+.modal.sr .reveal-title{filter:none;text-shadow:0 2px 12px #ee7bde77}
+@keyframes fx-title-land{0%{opacity:0;transform:translateY(14px) scale(.82)}100%{opacity:1;transform:none}}
+#package-stage.rarity-LR .summon-grade-callout{animation:grade-callout-pop .55s .1s cubic-bezier(.18,1.3,.32,1) both}
+
+/* カード: 登場delayはJSの--pop-delay、めくりは少し速く。開封の弾けはリングのscale/opacity */
+.reveal-content.multi-reveal .reveal-tile{animation:fx-card-pop .58s cubic-bezier(.16,1.25,.3,1) both;animation-delay:var(--pop-delay,0ms)!important}
+@keyframes fx-card-pop{0%{opacity:0;transform:translateY(30px) scale(.74) rotate(-2.5deg)}70%{opacity:1;transform:translateY(-3px) scale(1.03) rotate(.4deg)}100%{opacity:1;transform:none}}
+.tile-inner{transition:transform .55s cubic-bezier(.2,.8,.25,1)}
+.reveal-tile{position:relative}
+.reveal-tile.fx-burst:after{content:'';position:absolute;inset:-3px;border-radius:16px;border:3px solid #ffd7f4;pointer-events:none;animation:fx-ring-burst .62s cubic-bezier(.12,.8,.25,1) both}
+.reveal-tile.r-SR.fx-burst:after{border-color:#ff8fe0}
+.reveal-tile.r-UR.fx-burst:after{border-color:#ffd76d}
+.reveal-tile.r-LR.fx-burst:after{border-color:#8ef4ff;box-shadow:0 0 18px #ffcf5f88}
+@keyframes fx-ring-burst{0%{opacity:.95;transform:scale(.94)}100%{opacity:0;transform:scale(1.16)}}
+.r-LR .tile-back{box-shadow:0 0 14px #ffcf5f88}
+.r-UR .tile-front{box-shadow:inset 0 0 16px #fff9,0 0 14px #ffdc6d77}
+.r-SR .tile-front{box-shadow:inset 0 0 14px #fff8,0 0 12px #f384cf66}
+
+/* 紙吹雪: 個数はJSで端末適応。落下はtransformのみ＋横ドリフト */
+.confetti i{will-change:transform,opacity;animation-name:fx-fall;animation-timing-function:cubic-bezier(.2,.6,.4,1);animation-fill-mode:forwards;border-radius:2px}
+@keyframes fx-fall{0%{transform:translate3d(0,-24px,0) rotate(0);opacity:0}8%{opacity:.95}100%{transform:translate3d(var(--fx-dx,0px),105dvh,0) rotate(var(--fx-rot,540deg));opacity:.15}}
+
+/* UR/LR開封時の小さな画面シェイク（transformのみ・短時間） */
+#reveal-modal.fx-shake .package-stage,#reveal-modal.fx-shake .reveal-content{animation:fx-shake .48s cubic-bezier(.36,.07,.19,.97) both}
+@keyframes fx-shake{0%,100%{transform:translate(0,0)}18%{transform:translate(-5px,2px)}38%{transform:translate(5px,-2px)}58%{transform:translate(-3px,-1px)}78%{transform:translate(3px,1px)}}
+
+/* 図鑑183枚のレイアウト計算を画面外で省く（再描画の遅延と合わせて効く） */
+.item-card{content-visibility:auto;contain-intrinsic-size:auto 190px}
+
+@media(prefers-reduced-motion:reduce){
+#reveal-modal.summoning-burst:before,#reveal-modal.reveal-blast:before,.package-stage.opened:after{display:none}
+#package-stage.rarity-UR .pack,#package-stage.rarity-LR .pack,.package-stage.opened .pack,
+.reveal-content.reveal-blast,#reveal-modal.lr .reveal-content,.modal.ur .reveal-title,
+.reveal-content.multi-reveal .reveal-tile,.reveal-tile.fx-burst:after,
+#reveal-modal.fx-shake .package-stage,#reveal-modal.fx-shake .reveal-content{animation:none!important}
+.tile-inner{transition-duration:.01ms!important}
+.confetti{display:none}
+}
