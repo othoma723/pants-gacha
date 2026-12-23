@@ -1103,3 +1103,134 @@ finishQuestBattle=function(won){
  $('#dungeon-start').disabled=false;$('#dungeon-area').disabled=false;
  $('#dungeon-floor').disabled=false;$('#dungeon-fighter-select').disabled=false;
  setBgmScene('home')};
+
+/* コレクションセット（2026-12-23）: 図鑑コンプ報酬・お気に入り部屋・愛着度 */
+const COLLECT_COMP=[{pct:25,coins:500},{pct:50,coins:1200},{pct:75,coins:2500},{pct:90,coins:5000},{pct:100,coins:10000,spark:100}];
+const COLLECT_FAV_MAX=6;
+const COLLECT_AFFECTION=[{pts:0,title:'なかよし'},{pts:30,title:'親友'},{pts:80,title:'相棒'},{pts:150,title:'家族'},{pts:250,title:'運命の相棒'}];
+state.compClaimed=Array.isArray(state.compClaimed)?state.compClaimed:[];
+state.favorites=Array.isArray(state.favorites)?state.favorites.map(String).slice(0,COLLECT_FAV_MAX):[];
+state.affection=(state.affection&&typeof state.affection==='object')?state.affection:{};
+function collectPermanentItems(){return items.filter(it=>!it.event)}
+function collectOwnedCount(){return collectPermanentItems().filter(it=>state.owned[it.id]).length}
+function collectCompPct(){const total=collectPermanentItems().length||1;return Math.floor(collectOwnedCount()/total*100)}
+function collectCompNeed(pct){return Math.ceil(collectPermanentItems().length*pct/100)}
+function collectClaimComp(pct){
+ const m=COLLECT_COMP.find(x=>x.pct===pct);
+ if(!m||state.compClaimed.includes(pct)||collectOwnedCount()<collectCompNeed(pct))return false;
+ state.compClaimed.push(pct);state.coins=(state.coins||0)+m.coins;
+ if(m.spark)state.sparkShards=(state.sparkShards||0)+m.spark;
+ save();playSfx('jackpot');
+ if(typeof showStackedToast==='function')showStackedToast('<span>🏆</span><b>図鑑コンプ報酬 '+pct+'%</b><strong>+'+m.coins+' コイン'+(m.spark?'・✨きらめき +'+m.spark:'')+'</strong><i>✨</i>');
+ render();return true}
+function collectIsFav(id){return state.favorites.includes(String(id))}
+function collectToggleFav(id){
+ id=String(id);if(!state.owned[id])return false;
+ const i=state.favorites.indexOf(id);
+ if(i>=0)state.favorites.splice(i,1);
+ else{if(state.favorites.length>=COLLECT_FAV_MAX){if(typeof showStackedToast==='function')showStackedToast('<span>🛋️</span><b>お気に入り部屋は'+COLLECT_FAV_MAX+'枠まで</b><strong>どれかを外してね</strong><i>♡</i>');return false}
+  state.favorites.push(id)}
+ save();playSfx('tap');renderGrid();return true}
+function collectAffectionPts(id){return Math.max(0,Number(state.affection[String(id)])||0)}
+function collectAffectionLv(id){const p=collectAffectionPts(id);let lv=1;COLLECT_AFFECTION.forEach((a,i)=>{if(p>=a.pts)lv=i+1});return lv}
+function collectAffectionTitle(id){return COLLECT_AFFECTION[collectAffectionLv(id)-1].title}
+function collectHearts(id){const lv=collectAffectionLv(id);return '♥'.repeat(lv)+'♡'.repeat(5-lv)}
+function collectAffectionBonus(id){return 1+(collectAffectionLv(id)-1)*0.02}
+function collectGrantAffection(ids,pts){
+ const ups=[];
+ [...new Set(ids.map(String))].forEach(id=>{
+  const before=collectAffectionLv(id);
+  state.affection[id]=collectAffectionPts(id)+pts;
+  const after=collectAffectionLv(id);
+  if(after>before)ups.push({id,lv:after})});
+ return ups}
+function collectEnsurePanels(){
+ const grid=$('#collection-grid');if(!grid)return null;
+ let wrap=document.getElementById('collect-set-panels');
+ if(!wrap){wrap=document.createElement('div');wrap.id='collect-set-panels';
+  grid.parentNode.insertBefore(wrap,grid)}
+ return wrap}
+function collectRenderPanels(){
+ const wrap=collectEnsurePanels();if(!wrap)return;
+ state.favorites=state.favorites.filter(id=>state.owned[id]);
+ const total=collectPermanentItems().length,owned=collectOwnedCount(),pct=collectCompPct();
+ const compRows=COLLECT_COMP.map(m=>{
+  const need=collectCompNeed(m.pct),got=state.compClaimed.includes(m.pct),ready=owned>=need;
+  return '<div class="collect-comp-row '+(got?'claimed':ready?'ready':'')+'"><span><b>'+m.pct+'%</b><small>'+need+'種</small></span><strong>🪙 '+m.coins.toLocaleString()+(m.spark?'・✨'+m.spark:'')+'</strong><button type="button" data-comp-claim="'+m.pct+'" '+(got||!ready?'disabled':'')+'>'+(got?'受取済み':ready?'受け取る':'あと'+(need-owned)+'種')+'</button></div>'}).join('');
+ const slots=Array.from({length:COLLECT_FAV_MAX},(_,i)=>{
+  const id=state.favorites[i],it=id?items.find(x=>x.id===id):null;
+  if(!it)return '<div class="collect-room-slot empty"><span>🛋️</span><small>空き枠</small></div>';
+  return '<button type="button" class="collect-room-slot filled r-'+it.rarity+'" data-room-item="'+it.id+'" aria-label="'+esc(it.name)+'を拡大観察"><img loading="lazy" src="'+encodeURI(it.src)+'" alt=""><b>'+esc(it.name)+'</b><small class="collect-hearts">'+collectHearts(it.id)+'</small></button>'}).join('');
+ wrap.innerHTML=
+  '<section class="collect-panel collect-room"><div class="collect-panel-head"><h3>🛋️ お気に入り部屋</h3><small>カードの♡で登録・解除（最大'+COLLECT_FAV_MAX+'枚）</small></div><div class="collect-room-wall">'+slots+'</div></section>'+
+  '<section class="collect-panel collect-comp"><div class="collect-panel-head"><h3>🏆 図鑑コンプ報酬</h3><small>恒常'+total+'種中 '+owned+'種（'+pct+'%）</small></div><div class="collect-comp-bar"><i style="width:'+pct+'%"></i></div><div class="collect-comp-rows">'+compRows+'</div></section>';
+ wrap.querySelectorAll('[data-comp-claim]').forEach(b=>b.onclick=()=>collectClaimComp(Number(b.dataset.compClaim)));
+ wrap.querySelectorAll('[data-room-item]').forEach(b=>b.onclick=()=>openPantsInspection(b.dataset.roomItem));}
+/* 愛着度でステータス微増（Lvごとに+2%、最大+8%） */
+const collectOrigPantsStats=pantsStats;
+pantsStats=function(item){
+ const s=collectOrigPantsStats(item),mul=collectAffectionBonus(item.id);
+ return {hp:s.hp*mul,atk:s.atk*mul,def:s.def*mul}};
+/* 図鑑グリッドに♡ボタンと愛着ハートを追加し、部屋・コンプ報酬も再描画 */
+const collectOrigRenderGrid=renderGrid;
+renderGrid=function(){
+ collectOrigRenderGrid();
+ document.querySelectorAll('#collection-grid .item-card:not(.locked)').forEach(card=>{
+  const img=card.querySelector('img');if(!img)return;
+  const it=items.find(x=>x.src===decodeURI(img.getAttribute('src')||''));if(!it)return;
+  card.dataset.itemId=it.id;
+  const fav=document.createElement('button');
+  fav.type='button';fav.className='collect-fav-btn'+(collectIsFav(it.id)?' active':'');
+  fav.dataset.favToggle=it.id;fav.textContent=collectIsFav(it.id)?'♥':'♡';
+  fav.setAttribute('aria-label',(collectIsFav(it.id)?'お気に入りから外す':'お気に入りに登録'));
+  card.appendChild(fav);
+  const badge=document.createElement('span');
+  badge.className='collect-affection-badge';
+  badge.textContent=collectHearts(it.id)+' Lv.'+collectAffectionLv(it.id);
+  card.appendChild(badge)});
+ collectRenderPanels();};
+/* ♡ボタンはカードの拡大観察より先に処理する */
+document.addEventListener('click',e=>{
+ const b=e.target instanceof Element?e.target.closest('[data-fav-toggle]'):null;
+ if(!b)return;e.preventDefault();e.stopPropagation();collectToggleFav(b.dataset.favToggle);
+ const modal=document.getElementById('pants-inspection');
+ if(modal&&!modal.classList.contains('hidden'))collectSyncInspectionFav();
+},true);
+/* 拡大観察に愛着度とお気に入りボタンを表示 */
+let collectInspectionId=null;
+function collectSyncInspectionFav(){
+ const modal=document.getElementById('pants-inspection');if(!modal||!collectInspectionId)return;
+ let box=modal.querySelector('.collect-inspection-extra');
+ if(!box){box=document.createElement('div');box.className='collect-inspection-extra';
+  const count=modal.querySelector('#inspection-count');
+  if(count)count.after(box);else modal.querySelector('.inspection-card')?.appendChild(box)}
+ const id=collectInspectionId,lv=collectAffectionLv(id),pts=collectAffectionPts(id);
+ const next=COLLECT_AFFECTION[lv];
+ box.innerHTML='<div class="collect-inspection-affection"><span class="collect-hearts">'+collectHearts(id)+'</span><b>愛着度 Lv.'+lv+'「'+collectAffectionTitle(id)+'」</b><small>'+(next?'次のLvまで あと'+(next.pts-pts)+'pt（バトル出場で上昇）':'MAX！ステータス+8%')+'</small></div>'+
+  '<button type="button" class="collect-inspection-fav'+(collectIsFav(id)?' active':'')+'" data-fav-toggle="'+id+'">'+(collectIsFav(id)?'♥ お気に入り部屋に飾り中（タップで外す）':'♡ お気に入り部屋に飾る')+'</button>';}
+const collectOrigOpenInspection=openPantsInspection;
+openPantsInspection=function(id){collectInspectionId=String(id);collectOrigOpenInspection(id);collectSyncInspectionFav()};
+/* バトルカードに愛着ハート */
+const collectOrigBattleCards=renderBattleTeamCards;
+renderBattleTeamCards=function(){
+ collectOrigBattleCards();
+ if(!battle)return;
+ battle.team.forEach(m=>{
+  const card=document.querySelector('[data-member-card="'+m.item.id+'"] .team-card-name small');
+  if(card&&!card.dataset.collectHearts){card.dataset.collectHearts='1';
+   card.textContent+=' · '+collectHearts(m.item.id)}});};
+/* バトル出場で愛着度上昇（勝利+10／ボス勝利+15／敗北+4） */
+const collectOrigFinishBattle=finishQuestBattle;
+finishQuestBattle=function(won){
+ const b=battle;
+ collectOrigFinishBattle(won);
+ if(!b||!b.team)return;
+ const pts=won?(b.boss?15:10):4;
+ const ups=collectGrantAffection(b.team.map(m=>m.item.id),pts);
+ save();
+ if(ups.length&&typeof showStackedToast==='function'){
+  const names=ups.map(u=>{const it=items.find(x=>x.id===u.id);return (it?it.name:'')+' Lv.'+u.lv}).join('、');
+  setTimeout(()=>showStackedToast('<span>♥</span><b>愛着度アップ！</b><strong>'+esc(names)+'</strong><i>♡</i>'),900)}
+ renderGrid();};
+collectRenderPanels();
+renderGrid();
