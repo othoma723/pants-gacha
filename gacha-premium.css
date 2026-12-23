@@ -502,3 +502,11 @@ footer button{border-radius:999px;border:1px solid #ecd9f0;background:#ffffffc9;
 #quest-team-summary button.team-slot.filled:active{transform:scale(.96)}
 #quest-team-summary .team-slot-remove{position:absolute;top:2px;right:2px;width:16px;height:16px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:linear-gradient(135deg,#ff8fb8,#c86dd7);color:#fff;font-size:11px;font-weight:1000;line-height:1;box-shadow:0 1px 4px #8a4b9e55;pointer-events:none}
 @media(max-width:620px){#quest-team-summary .team-slot-remove{width:14px;height:14px;font-size:10px}}
+
+/* 全体最適化 (2026-12-23, cache perf1): 見た目不変。
+   非表示セクションのアニメーション停止と、画面外カードの描画省略。 */
+.mode-hidden,.mode-hidden *{animation-play-state:paused!important}
+body.perf-boot .app-shell{visibility:hidden}
+body.perf-boot .app-shell *{animation-play-state:paused!important}
+.lineup-items>span,.roster-pants,.quest-fighter-card,.candidate-card{content-visibility:auto;contain-intrinsic-size:auto 120px}
+.perf-offscreen,.perf-offscreen *{animation-play-state:paused!important}

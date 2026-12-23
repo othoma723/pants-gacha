@@ -136,8 +136,9 @@ document.addEventListener('visibilitychange',()=>{
 if(document.body)initBgmControl();else document.addEventListener('DOMContentLoaded',initBgmControl);
 
 function playSfx(name){if(state.soundEnabled===false)return;try{const AudioCtor=window.AudioContext||window.webkitAudioContext;if(!AudioCtor)return;sfxContext||=new AudioCtor();const ctx=sfxContext,sequence=sfxPatterns[name]||sfxPatterns.tap;const ready=ctx.state==='suspended'?ctx.resume():Promise.resolve();ready.then(()=>{const start=ctx.currentTime;for(const [frequency,delay,duration,wave] of sequence){const osc=ctx.createOscillator(),gain=ctx.createGain();osc.type=wave;osc.frequency.setValueAtTime(frequency,start+delay);gain.gain.setValueAtTime(.0001,start+delay);gain.gain.exponentialRampToValueAtTime((name==='factory'||name==='jackpot') ? 0.055 : 0.035,start+delay+.012);gain.gain.exponentialRampToValueAtTime(.0001,start+delay+duration);osc.connect(gain);gain.connect(ctx.destination);osc.start(start+delay);osc.stop(start+delay+duration+.02)}}).catch(()=>{})}catch(error){}}
+function perfSetArt(el,key,html){if(el&&el.dataset.perfKey!==key){el.dataset.perfKey=key;el.innerHTML=html}}
 window.addEventListener('error',event=>{let box=document.getElementById('startup-error');if(!box){box=document.createElement('div');box.id='startup-error';box.style.cssText='position:fixed;z-index:99;inset:auto 12px 12px;padding:14px;background:#57152f;color:white;border:1px solid #ff82bd;border-radius:12px;font:14px sans-serif';document.body.append(box)}box.textContent='ゲームの読み込みでエラーが起きました: '+event.message});
-function renderGachaLineup(){const root=$('#gacha-lineup');if(!root||!items.length)return;const order=['LR','UR','SR','R','N'];root.innerHTML=order.map(rarity=>{const pool=items.filter(item=>item.rarity===rarity);return `<section class="lineup-rarity r-${rarity}"><header><b>${rarityInfo[rarity].jp}</b><strong>${rarityInfo[rarity].weight}%</strong><small>${pool.length}種類</small></header><div class="lineup-items">${pool.map(item=>`<span title="${esc(item.name)}"><img loading="lazy" src="${encodeURI(item.src)}" alt=""><b>${esc(item.name)}</b></span>`).join('')}</div></section>`}).join('')}
+function renderGachaLineup(){const root=$('#gacha-lineup');if(!root||!items.length)return;const order=['LR','UR','SR','R','N'];root.innerHTML=order.map(rarity=>{const pool=items.filter(item=>item.rarity===rarity);return `<section class="lineup-rarity r-${rarity}"><header><b>${rarityInfo[rarity].jp}</b><strong>${rarityInfo[rarity].weight}%</strong><small>${pool.length}種類</small></header><div class="lineup-items">${pool.map(item=>`<span title="${esc(item.name)}"><img loading="lazy" decoding="async" src="${encodeURI(item.src)}" alt=""><b>${esc(item.name)}</b></span>`).join('')}</div></section>`}).join('')}
 
 
 // Idle income: coins accumulate while away (max 24h). Rate grows with progress.
@@ -426,7 +427,7 @@ function renderOutfitCandidates(){const box=$('#outfit-candidates');if(!box)retu
 let outfitJudging=false;
 function submitOutfit(){const today=localDay();if(outfitJudging||outfitUsesToday()>=3)return;const selected=(state.outfitChoices||(state.outfitChoice?[state.outfitChoice]:[])).slice(0,3),chosen=selected.map(id=>items.find(x=>x.id===id&&state.owned[x.id])).filter(Boolean);if(!chosen.length){$('#outfit-feedback').textContent='コレクションからパンツを選んでね！';return}outfitJudging=true;$('#submit-outfit').disabled=true;const theme=todayOutfitTheme(),matches=chosen.map(x=>theme.keys.some(k=>String(x.key||'').includes(k))),matched=matches.some(Boolean),themePoints=matches.filter(Boolean).length*18,rarityPoints=chosen.reduce((n,x)=>n+({N:2,R:4,SR:6,UR:7,LR:8}[x.rarity]||2),0),variety=new Set(chosen.map(x=>x.rarity)).size>1?8:0,score=Math.min(100,35+themePoints+rarityPoints+variety),rank=score>=92?'SS':score>=80?'S':score>=68?'A':score>=54?'B':score>=40?'C':'D',rankText={SS:'伝説のファッションスター',S:'トップモデル',A:'とっても素敵！',B:'おしゃれ！',C:'なかなかいい感じ！',D:'もう少し！'}[rank],reward=Math.min(60,15+Math.floor(score*.35)),judges=[{icon:'🐰',name:'テーマスタイリスト',score:Math.min(10,Math.round(themePoints/6)),comment:matched?'テーマの世界観が伝わるコーデ！':'テーマ色を少し足してみて'},{icon:'🐱',name:'デザイン評論家',score:Math.min(10,Math.round((35+variety+rarityPoints*.4)/6)),comment:chosen.length>1?'組み合わせに個性があるわ！':'もう一枚加えると印象的ね'},{icon:'🐻',name:'コレクター審査員',score:Math.min(10,Math.round((rarityPoints+themePoints*.25)/5)),comment:'希少さだけじゃない魅力ね'}];$('#outfit-feedback').innerHTML=`<div class="runway-stage runway-show rank-${rank.toLowerCase()}"><div class="runway-scene"><span>✦</span><div class="runway-model">${chosen.map(x=>`<img src="${encodeURI(x.src)}" alt="${esc(x.name)}">`).join('')}</div><span>✧</span></div><div class="runway-theme">TODAY'S THEME · ${esc(theme.title)}</div><div class="judge-row">${judges.map((j,i)=>`<div class="judge-card" data-judge="${i}"><span class="judge-face">${j.icon}</span><small>${j.name}</small><b class="judge-placard">?</b><em>${j.comment}</em></div>`).join('')}</div><div class="judge-announcement" id="judge-announcement">ランウェイ審査、スタート！</div><div class="outfit-final-score" id="outfit-final-score">審査中…</div></div>`;$('#outfit-feedback').scrollIntoView({block:'nearest',behavior:'smooth'});judges.forEach((j,i)=>setTimeout(()=>{const card=$(`.judge-card[data-judge="${i}"]`);if(!card)return;card.classList.add('raised');card.querySelector('.judge-placard').textContent=`${j.score}点`;$('#judge-announcement').textContent=j.comment;playSfx(j.score>=8?'coin':'tap')},450+i*650));setTimeout(()=>{const best=state.outfitBestScore||0,record={date:today,theme:theme.title,items:chosen.map(x=>x.id),score,rank,reward};state.outfitDate=today;state.outfitCount=outfitUsesToday()+1;state.outfitItem=chosen[0].id;state.outfitItems=chosen.map(x=>x.id);state.outfitMatched=matched;state.outfitScore=score;state.outfitRank=rank;state.outfitBestScore=Math.max(best,score);state.outfitReward=reward;state.outfitJudges=judges;state.outfitHistory||=[];state.outfitHistory.push(record);state.outfitHistory=state.outfitHistory.slice(-100);state.coins+=reward;$('#outfit-final-score').innerHTML=`<strong>${rank==='SS'?'🌈':rank==='S'?'👑':'✨'} ${rank} · ${score}点</strong><span>${rankText}　🪙 +${reward}</span>${score>best?'<b class="record-badge">NEW RECORD!</b>':''}`;outfitJudging=false;save();render();playSfx(rank==='SS'||rank==='S'?'jackpot':'victory')},2500)}
 
-function renderGrid(){const mode=$('#collection-sort')?.value||'acquired-desc',source=onlyOwned?items.filter(x=>state.owned[x.id]):items,list=sortPants(source,mode);$('#collection-grid').innerHTML=list.map(it=>{const got=state.owned[it.id]||0;return `<article class="item-card r-${it.rarity} ${got?'':'locked'}"><div class="item-art">${got?`<img loading="lazy" src="${encodeURI(it.src)}" alt="${esc(it.name)}">`:'<span class="unknown">?</span>'}${got>1?`<span class="item-count">×${got}</span>`:''}</div><div class="item-meta"><div class="rarity-label">${rarityInfo[it.rarity].label}</div><div class="item-name">${got?esc(it.name):'未発見のパンツ'}</div></div></article>`}).join('')||'<p>まだ所持アイテムがありません。ガチャを引いてみよう！</p>'}
+function renderGrid(){const mode=$('#collection-sort')?.value||'acquired-desc',source=onlyOwned?items.filter(x=>state.owned[x.id]):items,list=sortPants(source,mode);$('#collection-grid').innerHTML=list.map(it=>{const got=state.owned[it.id]||0;return `<article class="item-card r-${it.rarity} ${got?'':'locked'}" data-item-id="${it.id}"><div class="item-art">${got?`<img loading="lazy" decoding="async" src="${encodeURI(it.src)}" alt="${esc(it.name)}">`:'<span class="unknown">?</span>'}${got>1?`<span class="item-count">×${got}</span>`:''}</div><div class="item-meta"><div class="rarity-label">${rarityInfo[it.rarity].label}</div><div class="item-name">${got?esc(it.name):'未発見のパンツ'}</div></div></article>`}).join('')||'<p>まだ所持アイテムがありません。ガチャを引いてみよう！</p>'}
 let factoryTimer=null,factorySpawner=null,factoryActive=false,factorySeconds=15,factoryScore=0,factoryCombo=0,factoryMaxCombo=0,factoryMisses=0,factoryRare=0,factoryCorrect=0,factoryItemTimers=new Set();
 function openFactory(){if(factoryUsesToday()>=3){alert('工場のお手伝いは今日は3回完了です。また明日！');return}$('#factory-modal').classList.remove('hidden');$('#factory-start-overlay').classList.remove('hidden');$('#factory-start-button').disabled=false;$('#factory-start-button').textContent=factoryUsesToday()?`もう一回！（${factoryUsesToday()}/3）`:'スタート！';$('#factory-title').textContent='ベルトコンベア仕分けチャレンジ';$('#factory-instructions').textContent='パンツはタップで仕分け、まぎらわしい品はスルー！連続成功でコンボ♪';$('#factory-result').textContent='コンボをつないでレアな金色パンツを狙おう！';$('#factory-time').textContent='15';$('#factory-score').textContent='0';$('#sorting-belt').querySelectorAll('.belt-item').forEach(x=>x.remove())}
 function startFactoryRound(){if(factoryActive||factoryUsesToday()>=3)return;const stage=['のんびり工場','高速仕分け工場','大忙し工場'][Math.min(2,factoryUsesToday())],interval=[650,500,390][Math.min(2,factoryUsesToday())];factoryActive=true;factorySeconds=15;factoryScore=0;factoryCombo=0;factoryMaxCombo=0;factoryMisses=0;factoryRare=0;factoryCorrect=0;$('#sorting-belt').classList.remove('rush');$('#sorting-belt').dataset.factoryStage=String(Math.min(2,factoryUsesToday()));$('#factory-start-overlay').classList.add('hidden');$('#factory-title').textContent=`${stage} · 仕分けスタート！`;$('#factory-instructions').textContent='MISSION：5コンボ達成！　🩲をタップ、🎀はスルー';$('#factory-score').textContent='0';$('#factory-time').textContent=factorySeconds;if($('#factory-combo'))$('#factory-combo').textContent='コンボ 0';spawnFactoryItem();factorySpawner=setInterval(()=>{if(factorySeconds<=10)$('#sorting-belt').classList.add('rush');spawnFactoryItem()},interval);factoryTimer=setInterval(()=>{factorySeconds--;$('#factory-time').textContent=factorySeconds;if(factorySeconds<=5)$('#sorting-belt').classList.add('rush');if(factorySeconds===10){clearInterval(factorySpawner);factorySpawner=setInterval(spawnFactoryItem,Math.max(290,interval-140))}if(factorySeconds===5){clearInterval(factorySpawner);factorySpawner=setInterval(spawnFactoryItem,Math.max(250,interval-260))}if(factorySeconds<=0)finishFactoryRound()},1000)}
@@ -466,6 +467,12 @@ function soundForAction(e){const target=e.target.closest('button,a,select');if(!
 /* ワクワク演出の定数: init()→render()→wakuRenderPity() より前に初期化必須 */
 const WAKU_PITY=50;
 const WAKU_SPARK_RATE={N:1,R:2,SR:5,UR:12,LR:30};
+/* 全体最適化: 初期描画の遅延（詳細は末尾のperfレイヤー cache perf1） */
+window.__perfState={mode:'start',dirty:new Set()};
+[['renderGrid','collection'],['renderEarnings','minigame'],['renderGachaLineup','gacha'],['renderEventGacha','gacha'],['wakuRenderSparkShop','gacha']].forEach(([name,part])=>{
+ const orig=window[name];if(typeof orig!=='function')return;
+ const wrapped=function(){if(window.__perfState.mode!==part){window.__perfState.dirty.add(name);return}return orig.apply(this,arguments)};
+ wrapped.__perfOrig=orig;window[name]=wrapped});
 init();
 renderSoundToggle();
 $('#sound-toggle').onclick=toggleSound;
@@ -486,7 +493,7 @@ const PANTS_FLAVOR={"ur_aurora_butterfly_wings_shorts":"極北の夜、オーロ
 function pantsStoryFor(it){return PANTS_FLAVOR[it.key]||it.flavor||''}
 function setInspectionZoom(value){const input=document.getElementById('inspection-zoom'),art=document.querySelector('.inspection-art'),label=document.getElementById('inspection-zoom-label');if(!input||!art||!label)return;const zoom=Math.max(100,Math.min(250,Number(value)||100));input.value=String(zoom);art.style.setProperty('--inspection-zoom',String(zoom/100));label.textContent=`${zoom}%`;if(zoom===100){art.dataset.panX='0';art.dataset.panY='0'}else{const image=art.querySelector('img'),x=Number(art.dataset.panX)||0,y=Number(art.dataset.panY)||0,maxX=image?Math.max(0,(image.clientWidth*(zoom/100)-art.clientWidth)/2):0,maxY=image?Math.max(0,(image.clientHeight*(zoom/100)-art.clientHeight)/2):0;art.dataset.panX=String(Math.max(-maxX,Math.min(maxX,x)));art.dataset.panY=String(Math.max(-maxY,Math.min(maxY,y)))}art.style.setProperty('--inspection-x',`${art.dataset.panX||0}px`);art.style.setProperty('--inspection-y',`${art.dataset.panY||0}px`)}
 function openPantsInspection(id){const it=items.find(x=>x.id===id);if(!it||!state.owned[id])return;let modal=document.getElementById('pants-inspection');if(!modal){modal=document.createElement('div');modal.id='pants-inspection';modal.className='pants-inspection hidden';modal.innerHTML='<button class="inspection-backdrop" aria-label="閉じる"></button><section class="inspection-card" role="dialog" aria-modal="true" aria-labelledby="inspection-name"><button class="inspection-close" aria-label="閉じる">×</button><div class="inspection-sparkle">✦ COLLECTION STORY ✦</div><div class="inspection-art"><img id="inspection-image" alt=""></div><div class="inspection-zoom-controls" aria-label="画像の拡大縮小"><button type="button" id="inspection-zoom-out" aria-label="画像を縮小">−</button><input id="inspection-zoom" type="range" min="100" max="250" step="10" value="100" aria-label="パンツ画像の拡大率"><button type="button" id="inspection-zoom-in" aria-label="画像を拡大">＋</button><output id="inspection-zoom-label">100%</output><button type="button" id="inspection-zoom-reset">リセット</button></div><div class="inspection-rarity" id="inspection-rarity"></div><h2 id="inspection-name"></h2><div class="inspection-divider">♡ ✧ ♡</div><p id="inspection-story"></p><div class="inspection-count" id="inspection-count"></div></section>';document.body.append(modal);modal.querySelectorAll('.inspection-close,.inspection-backdrop').forEach(b=>b.addEventListener('click',()=>modal.classList.add('hidden')));modal.querySelector('#inspection-zoom').addEventListener('input',e=>setInspectionZoom(e.target.value));modal.querySelector('#inspection-zoom-out').addEventListener('click',()=>setInspectionZoom(Number($('#inspection-zoom').value)-20));modal.querySelector('#inspection-zoom-in').addEventListener('click',()=>setInspectionZoom(Number($('#inspection-zoom').value)+20));modal.querySelector('#inspection-zoom-reset').addEventListener('click',()=>setInspectionZoom(100));const art=modal.querySelector('.inspection-art');let drag=null;art.addEventListener('pointerdown',e=>{if(Number(modal.querySelector('#inspection-zoom').value)<=100)return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,panX:Number(art.dataset.panX)||0,panY:Number(art.dataset.panY)||0};art.setPointerCapture(e.pointerId);art.classList.add('is-dragging');e.preventDefault()});art.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;const image=art.querySelector('img'),scale=Number(modal.querySelector('#inspection-zoom').value)/100,maxX=Math.max(0,(image.clientWidth*scale-art.clientWidth)/2),maxY=Math.max(0,(image.clientHeight*scale-art.clientHeight)/2);art.dataset.panX=String(Math.max(-maxX,Math.min(maxX,drag.panX+e.clientX-drag.x)));art.dataset.panY=String(Math.max(-maxY,Math.min(maxY,drag.panY+e.clientY-drag.y)));art.style.setProperty('--inspection-x',`${art.dataset.panX}px`);art.style.setProperty('--inspection-y',`${art.dataset.panY}px`)});const stopDrag=e=>{if(drag&&(!e||drag.id===e.pointerId)){drag=null;art.classList.remove('is-dragging')}};art.addEventListener('pointerup',stopDrag);art.addEventListener('pointercancel',stopDrag);art.addEventListener('lostpointercapture',stopDrag);modal.addEventListener('click',e=>{if(e.target===modal)modal.classList.add('hidden')})}modal.className=`pants-inspection r-${it.rarity}`;setInspectionZoom(100);const inspectionImage=$('#inspection-image');inspectionImage.decoding='async';inspectionImage.onload=()=>setInspectionZoom(Number($('#inspection-zoom').value));inspectionImage.onerror=()=>{if(inspectionImage.dataset.fallback!=='1'){inspectionImage.dataset.fallback='1';inspectionImage.src=it.src}};inspectionImage.dataset.fallback='';inspectionImage.src=it.src;if(it.key){const hdKey=it.key,hdToken=hdKey+':'+Date.now()+':'+Math.random();inspectionImage.dataset.hdToken=hdToken;const applyHd=()=>{const hd=window.__PANTS_HD__&&window.__PANTS_HD__[hdKey];if(hd&&inspectionImage.dataset.hdToken===hdToken)inspectionImage.src=hd};if(window.__PANTS_HD__&&window.__PANTS_HD__[hdKey])applyHd();else{const s=document.createElement('script');s.src='pants-hd-data/'+encodeURIComponent(hdKey)+'.js';s.onload=applyHd;s.onerror=()=>{};document.head.appendChild(s)}}$('#inspection-image').alt=it.name;$('#inspection-name').textContent=it.name;$('#inspection-rarity').textContent=`${rarityInfo[it.rarity].label}　✦　${rarityInfo[it.rarity].jp}`;$('#inspection-story').textContent=pantsStoryFor(it);$('#inspection-count').textContent=`コレクション数　×${state.owned[id]||1}`;playSfx('reveal')}
-$('#collection-grid').addEventListener('click',e=>{const card=e.target.closest('.item-card:not(.locked)');if(!card)return;const image=card.querySelector('img');const it=items.find(x=>x.src===decodeURI(image?.getAttribute('src')||''));if(it)openPantsInspection(it.id)});
+$('#collection-grid').addEventListener('click',e=>{const card=e.target.closest('.item-card:not(.locked)');if(!card)return;const it=items[Number(card.dataset.itemId)];if(it)openPantsInspection(it.id)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.getElementById('pants-inspection')?.classList.add('hidden')});
 
 
@@ -502,7 +509,7 @@ function renderFighterProfile(){const id=$('#fighter-select').value||state.quest
 function questXpNeed(level){return 45+level*28}function questLevelCost(level){return 70+level*55}function questSkillCost(level){return 160+level*150}
 function renderDungeonFloors(){const select=$('#dungeon-floor');if(!select)return;const cleared=state.dungeonCleared||0,max=Math.min(5,cleared+1),current=Math.min(max,Number(select.value)||max);select.innerHTML=Array.from({length:max},(_,i)=>`<option value="${i+1}">第${i+1}階層${i===4?'・ボス':''}${i<cleared?'・踏破済み':''}</option>`).join('');select.value=String(current);$('#dungeon-progress').textContent=cleared>=5?'🏆 5階踏破！':`踏破 ${cleared} / 5階`}
 function renderBattleTeamCards(){if(!battle)return;$('#battle-party').innerHTML=battle.team.map(m=>`<article class="battle-team-card ${m.item.rarity==='LR'?'r-LR':''}" data-member-card="${m.item.id}"><img src="${encodeURI(m.item.src)}" alt="${esc(m.item.name)}"><div class="team-card-name"><b>${esc(m.item.name)}</b><small>Lv.${m.growth.level} · ${esc(rarityInfo[m.item.rarity].jp)}</small></div><div class="team-card-hp"><i data-hp-fill="${m.item.id}"></i></div><small data-hp-text="${m.item.id}"></small><div class="team-card-gauge"><i data-gauge-fill="${m.item.id}"></i></div><button type="button" class="team-skill-button" data-skill-member="${m.item.id}" title="スキルを発動" aria-label="${esc(m.skill.name)}を発動">${m.skill.icon}</button></article>`).join('')}
-function updateBattleUi(){if(!battle)return;const b=battle,active=syncTeamActive(b),enemy=b.enemies[b.enemyIndex];if(!enemy)return;b.enemy=enemy;b.enemyHp=enemy.hp;b.enemyMax=enemy.maxHp;$('#player-hp-bar').style.width=Math.max(0,active.hp/active.maxHp*100)+'%';$('#enemy-hp-bar').style.width=Math.max(0,enemy.hp/enemy.maxHp*100)+'%';$('#player-hp-label').textContent='HP '+Math.ceil(active.hp)+' / '+active.maxHp;$('#enemy-hp-label').textContent='HP '+Math.ceil(enemy.hp)+' / '+enemy.maxHp;$('#player-art').innerHTML='<img src="'+encodeURI(active.item.src)+'" alt="'+esc(active.item.name)+'">';$('#player-battle-name').textContent=active.item.name+'　Lv.'+active.growth.level;const stage=questAreas.find(a=>a.id===b.areaId)?.stages[b.floor-1];$('#enemy-art').classList.add('has-sprite');$('#enemy-art').innerHTML='<img src="'+encodeURI(stage?.image||'')+'" alt="'+esc(enemy.name)+'">';$('#enemy-name').textContent=enemy.name;$('#battle-stage-name').textContent=b.areaName+'　/　'+b.stageName;$('#battle-clock').textContent=`${String(Math.floor(b.elapsed/60000)).padStart(2,'0')}:${String(Math.floor(b.elapsed/1000)%60).padStart(2,'0')}`;$('#battle-wave').textContent=`敵 ${b.enemyIndex+1} / ${b.enemies.length}`;$('#battle-speed').textContent=`${b.speed}倍速`;$('#battle-attack').textContent=b.paused?'▶ 再開':'Ⅱ 一時停止';$('#battle-auto').textContent=`スキルAUTO ${b.autoSkill?'ON':'OFF'}`;$('#battle-auto').classList.toggle('auto-on',b.autoSkill);$('#battle-arena').classList.toggle('battle-paused',b.paused);$('#battle-controls').classList.remove('hidden');
+function updateBattleUi(){if(!battle)return;const b=battle,active=syncTeamActive(b),enemy=b.enemies[b.enemyIndex];if(!enemy)return;b.enemy=enemy;b.enemyHp=enemy.hp;b.enemyMax=enemy.maxHp;$('#player-hp-bar').style.width=Math.max(0,active.hp/active.maxHp*100)+'%';$('#enemy-hp-bar').style.width=Math.max(0,enemy.hp/enemy.maxHp*100)+'%';$('#player-hp-label').textContent='HP '+Math.ceil(active.hp)+' / '+active.maxHp;$('#enemy-hp-label').textContent='HP '+Math.ceil(enemy.hp)+' / '+enemy.maxHp;perfSetArt($('#player-art'),active.item.id+'|'+(typeof evoForm==='function'?evoForm(active.item):''),'<img src="'+encodeURI(active.item.src)+'" alt="'+esc(active.item.name)+'">');$('#player-battle-name').textContent=active.item.name+'　Lv.'+active.growth.level;const stage=questAreas.find(a=>a.id===b.areaId)?.stages[b.floor-1];$('#enemy-art').classList.add('has-sprite');perfSetArt($('#enemy-art'),b.areaId+'-'+b.floor+'-'+b.enemyIndex,'<img src="'+encodeURI(stage?.image||'')+'" alt="'+esc(enemy.name)+'">');$('#enemy-name').textContent=enemy.name;$('#battle-stage-name').textContent=b.areaName+'　/　'+b.stageName;$('#battle-clock').textContent=`${String(Math.floor(b.elapsed/60000)).padStart(2,'0')}:${String(Math.floor(b.elapsed/1000)%60).padStart(2,'0')}`;$('#battle-wave').textContent=`敵 ${b.enemyIndex+1} / ${b.enemies.length}`;$('#battle-speed').textContent=`${b.speed}倍速`;$('#battle-attack').textContent=b.paused?'▶ 再開':'Ⅱ 一時停止';$('#battle-auto').textContent=`スキルAUTO ${b.autoSkill?'ON':'OFF'}`;$('#battle-auto').classList.toggle('auto-on',b.autoSkill);$('#battle-arena').classList.toggle('battle-paused',b.paused);$('#battle-controls').classList.remove('hidden');
  for(const m of b.team){const id=m.item.id,dead=m.hp<=0,ready=m.skillGauge>=100;const hp=$(`[data-hp-fill="${id}"]`),hpt=$(`[data-hp-text="${id}"]`),gauge=$(`[data-gauge-fill="${id}"]`),button=$(`[data-skill-member="${id}"]`),card=$(`[data-member-card="${id}"]`);if(hp)hp.style.width=Math.max(0,m.hp/m.maxHp*100)+'%';if(hpt)hpt.textContent=dead?'戦闘不能':`HP ${Math.ceil(m.hp)} / ${m.maxHp}`;if(gauge)gauge.style.width=m.skillGauge+'%';if(button){button.disabled=dead||!ready||b.paused;button.classList.toggle('skill-ready',ready&&!dead);button.title=ready?m.skill.name+' 発動！':`${m.skill.name} ${Math.floor(m.skillGauge)}%`}if(card){card.classList.toggle('ko',dead);card.classList.toggle('skill-ready-card',ready&&!dead);card.classList.toggle('attacking',m.lastAttack&&b.elapsed-m.lastAttack<350)}}$('#battle-skill').disabled=active.hp<=0||active.skillGauge<100||b.paused;$('#battle-skill').textContent=active.skill.icon+' '+active.skill.name}
 document.addEventListener('click',e=>{
   const slotBtn=e.target.closest?.('[data-team-remove]');
@@ -548,7 +555,7 @@ function playerAction(kind){if(kind==='skill'&&battle)castMemberSkill(battle.tea
 function enemyTurn(){if(battle?.active)resolveEnemyAttack(false)}
 function finishQuestBattle(won){if(!battle)return;const b=battle;b.active=false;if(b.timer){clearInterval(b.timer);b.timer=null}$('#battle-warning')?.classList.add('hidden');$('#battle-controls').classList.add('hidden');$('#battle-result').classList.remove('hidden');if(won){const ai=questAreas.findIndex(x=>x.id===b.areaId),coin=45+ai*35+b.floor*20+(b.boss?80:0),xp=32+ai*22+b.floor*15+(b.boss?50:0),each=Math.floor(xp/b.team.length),extra=xp%b.team.length;b.team.forEach((m,i)=>m.growth.xp=(m.growth.xp||0)+each+(i<extra?1:0));state.coins=(state.coins||0)+coin;state.dungeonProgress||={};state.dungeonProgress[b.areaId]||={cleared:0};state.dungeonProgress[b.areaId].cleared=Math.max(state.dungeonProgress[b.areaId].cleared||0,b.floor);progressMission('dungeon');$('#battle-result').innerHTML=`<b>🎉 勝利！ ${esc(b.stageName)}クリア！</b><span>🪙 +${coin}コイン　🌱 チーム全員に経験値 +${xp}</span>`+(b.boss?`<strong>🏆 ${esc(b.areaName)}を踏破！</strong>`:'');questLog(`${b.areaName}の敵を全滅！ チームに経験値を分配！`);playSfx('victory');showStageClearScreen(b,coin,xp)}else{$('#battle-result').innerHTML='<b>💫 今回はここまで…</b><span>育成や編成を見直して再挑戦しよう。</span>';questLog('チーム全員が戦闘不能…。育成して再挑戦しよう！');playSfx('miss');showStageDefeatScreen(b)}document.body.classList.remove('battle-in-progress');$('.battle-card').classList.remove('battle-fullscreen');battle=null;save();render();renderFighterChoices();renderDungeonFighters();renderDungeonFloors();$('#dungeon-start').disabled=false;$('#dungeon-area').disabled=false;$('#dungeon-floor').disabled=false;$('#dungeon-fighter-select').disabled=false;setBgmScene('home')}
 function renderBattleTeamCards(){if(!battle)return;$('#battle-party').innerHTML=battle.team.map(m=>`<article class="battle-team-card" data-member-card="${m.item.id}"><img src="${encodeURI(m.item.src)}" alt="${esc(m.item.name)}"><div class="team-card-name"><b>${esc(m.item.name)}</b><small>Lv.${m.growth.level} · ${esc(rarityInfo[m.item.rarity].jp)}</small></div><div class="team-card-hp"><i data-hp-fill="${m.item.id}"></i></div><small data-hp-text="${m.item.id}"></small><div class="team-card-gauge"><i data-gauge-fill="${m.item.id}"></i></div><button type="button" class="team-skill-button" data-skill-member="${m.item.id}" title="スキルを発動" aria-label="${esc(m.skill.name)}を発動">${m.skill.icon}</button></article>`).join('')}
-function updateBattleUi(){if(!battle)return;const b=battle,active=syncTeamActive(b),e=b.enemies[b.enemyIndex];if(!e)return;b.enemy=e;b.enemyHp=e.hp;b.enemyMax=e.maxHp;$('#player-hp-bar').style.width=Math.max(0,active.hp/active.maxHp*100)+'%';$('#enemy-hp-bar').style.width=Math.max(0,e.hp/e.maxHp*100)+'%';$('#player-hp-label').textContent=`HP ${Math.ceil(active.hp)} / ${active.maxHp}`;$('#enemy-hp-label').textContent=`HP ${Math.ceil(e.hp)} / ${e.maxHp}`;$('#player-art').innerHTML=`<img src="${encodeURI(active.item.src)}" alt="${esc(active.item.name)}">`;$('#player-battle-name').textContent=`${active.item.name}　Lv.${active.growth.level}`;const stage=questAreas.find(a=>a.id===b.areaId)?.stages[b.floor-1];$('#enemy-art').classList.add('has-sprite');$('#enemy-art').innerHTML=`<img src="${encodeURI(stage?.image||'')}" alt="${esc(e.name)}">`;$('#enemy-name').textContent=e.name;$('#battle-stage-name').textContent=`${b.areaName}　/　${b.stageName}`;$('#battle-clock').textContent=`${String(Math.floor(b.elapsed/60000)).padStart(2,'0')}:${String(Math.floor(b.elapsed/1000)%60).padStart(2,'0')}`;$('#battle-wave').textContent=`敵 ${b.enemyIndex+1} / ${b.enemies.length}`;$('#battle-speed').textContent=`${b.speed}倍速`;$('#battle-attack').textContent=b.paused?'▶ 再開':'Ⅱ 一時停止';$('#battle-auto').textContent=`スキルAUTO ${b.autoSkill?'ON':'OFF'}`;$('#battle-auto').classList.toggle('auto-on',b.autoSkill);$('#battle-arena').classList.toggle('battle-paused',b.paused);$('#battle-controls').classList.remove('hidden');for(const m of b.team){const id=m.item.id,dead=m.hp<=0,ready=m.skillGauge>=100,hp=$(`[data-hp-fill="${id}"]`),hpt=$(`[data-hp-text="${id}"]`),gauge=$(`[data-gauge-fill="${id}"]`),button=$(`[data-skill-member="${id}"]`),card=$(`[data-member-card="${id}"]`);if(hp)hp.style.width=Math.max(0,m.hp/m.maxHp*100)+'%';if(hpt)hpt.textContent=dead?'戦闘不能':`HP ${Math.ceil(m.hp)} / ${m.maxHp}`;if(gauge)gauge.style.width=m.skillGauge+'%';if(button){button.disabled=dead||!ready||b.paused;button.classList.toggle('skill-ready',ready&&!dead);button.title=ready?m.skill.name+' 発動！':`${m.skill.name} ${Math.floor(m.skillGauge)}%`}if(card){card.classList.toggle('ko',dead);card.classList.toggle('skill-ready-card',ready&&!dead);card.classList.toggle('attacking',Boolean(m.lastAttack&&b.elapsed-m.lastAttack<350))}}$('#battle-skill').disabled=active.hp<=0||active.skillGauge<100||b.paused;$('#battle-skill').textContent=`${active.skill.icon} ${active.skill.name}`}
+function updateBattleUi(){if(!battle)return;const b=battle,active=syncTeamActive(b),e=b.enemies[b.enemyIndex];if(!e)return;b.enemy=e;b.enemyHp=e.hp;b.enemyMax=e.maxHp;$('#player-hp-bar').style.width=Math.max(0,active.hp/active.maxHp*100)+'%';$('#enemy-hp-bar').style.width=Math.max(0,e.hp/e.maxHp*100)+'%';$('#player-hp-label').textContent=`HP ${Math.ceil(active.hp)} / ${active.maxHp}`;$('#enemy-hp-label').textContent=`HP ${Math.ceil(e.hp)} / ${e.maxHp}`;perfSetArt($('#player-art'),active.item.id+'|'+(typeof evoForm==='function'?evoForm(active.item):''),`<img src="${encodeURI(active.item.src)}" alt="${esc(active.item.name)}">`);$('#player-battle-name').textContent=`${active.item.name}　Lv.${active.growth.level}`;const stage=questAreas.find(a=>a.id===b.areaId)?.stages[b.floor-1];$('#enemy-art').classList.add('has-sprite');perfSetArt($('#enemy-art'),b.areaId+'-'+b.floor+'-'+b.enemyIndex,`<img src="${encodeURI(stage?.image||'')}" alt="${esc(e.name)}">`);$('#enemy-name').textContent=e.name;$('#battle-stage-name').textContent=`${b.areaName}　/　${b.stageName}`;$('#battle-clock').textContent=`${String(Math.floor(b.elapsed/60000)).padStart(2,'0')}:${String(Math.floor(b.elapsed/1000)%60).padStart(2,'0')}`;$('#battle-wave').textContent=`敵 ${b.enemyIndex+1} / ${b.enemies.length}`;$('#battle-speed').textContent=`${b.speed}倍速`;$('#battle-attack').textContent=b.paused?'▶ 再開':'Ⅱ 一時停止';$('#battle-auto').textContent=`スキルAUTO ${b.autoSkill?'ON':'OFF'}`;$('#battle-auto').classList.toggle('auto-on',b.autoSkill);$('#battle-arena').classList.toggle('battle-paused',b.paused);$('#battle-controls').classList.remove('hidden');for(const m of b.team){const id=m.item.id,dead=m.hp<=0,ready=m.skillGauge>=100,hp=$(`[data-hp-fill="${id}"]`),hpt=$(`[data-hp-text="${id}"]`),gauge=$(`[data-gauge-fill="${id}"]`),button=$(`[data-skill-member="${id}"]`),card=$(`[data-member-card="${id}"]`);if(hp)hp.style.width=Math.max(0,m.hp/m.maxHp*100)+'%';if(hpt)hpt.textContent=dead?'戦闘不能':`HP ${Math.ceil(m.hp)} / ${m.maxHp}`;if(gauge)gauge.style.width=m.skillGauge+'%';if(button){button.disabled=dead||!ready||b.paused;button.classList.toggle('skill-ready',ready&&!dead);button.title=ready?m.skill.name+' 発動！':`${m.skill.name} ${Math.floor(m.skillGauge)}%`}if(card){card.classList.toggle('ko',dead);card.classList.toggle('skill-ready-card',ready&&!dead);card.classList.toggle('attacking',Boolean(m.lastAttack&&b.elapsed-m.lastAttack<350))}}$('#battle-skill').disabled=active.hp<=0||active.skillGauge<100||b.paused;$('#battle-skill').textContent=`${active.skill.icon} ${active.skill.name}`}
 
 // Hook up the battle engine and the screen controls after all engine functions exist.
 function activatePantsGame(){
@@ -563,6 +570,7 @@ function activatePantsGame(){
     if(layout){layout.classList.toggle('single-mode',isAdventure||isTraining);$('.training-card').classList.toggle('mode-hidden',isAdventure);$('.battle-card').classList.toggle('mode-hidden',isTraining)}
     const activeNavId=isAdventure?'nav-dungeon':`nav-${mode}`;
     document.querySelectorAll('.collection-training-nav .menu-tab').forEach(b=>b.classList.toggle('active',b.id===activeNavId));
+    if(window.__perfOnMode)window.__perfOnMode(mode);
     const target=isTraining?$('.training-card'):isAdventure?$('.battle-card'):document.querySelector(`[data-view-part="${mode}"]`);
     target?.scrollIntoView({behavior:'smooth',block:'start'});
   };
@@ -601,8 +609,8 @@ function isStageUnlocked(areaIndex,floor){const area=questAreas[areaIndex];if(!a
 function isAreaUnlocked(areaIndex){return isStageUnlocked(areaIndex,1)}
 
 function normalizeQuestTeam(){const valid=(state.questTeam||[]).map(String).filter(id=>state.owned[id]&&items.some(x=>x.id===id));if(!valid.length&&!Array.isArray(state.questTeam)&&state.questFighter&&state.owned[state.questFighter])valid.push(String(state.questFighter));if(!valid.length&&!Array.isArray(state.questTeam)){const first=items.find(x=>state.owned[x.id]);if(first)valid.push(String(first.id))}return [...new Set(valid)].slice(0,5)}
-function renderDungeonFighters(){const root=$('#dungeon-fighter-cards');if(!root)return;const owned=sortPants(items.filter(x=>state.owned[x.id]),$('#team-sort')?.value),team=normalizeQuestTeam();$('#quest-team-summary').innerHTML=Array.from({length:5},(_,i)=>{const it=items.find(x=>x.id===team[i]);return it?`<button type="button" class="team-slot filled" data-team-remove="${it.id}" aria-label="${esc(it.name)}をチームから外す" title="タップで外す"><img src="${encodeURI(it.src)}" alt=""><b>${esc(it.name)}</b><span class="team-slot-remove" aria-hidden="true">×</span></button>`:`<span class="team-slot"><i>${i+1}</i><small>空き枠</small></span>`}).join('');root.innerHTML=owned.map(it=>{const selected=team.includes(String(it.id));return `<button type="button" class="quest-fighter-card ${selected?'selected':''} r-${it.rarity}" data-quest-fighter="${it.id}"><img src="${encodeURI(it.src)}" alt=""><b>${esc(it.name)}</b><small>Lv.${ensurePantsGrowth(it.id).level} · ${rarityInfo[it.rarity].jp}</small><em>${selected?'✓ 編成中':'タップで編成'}</em></button>`}).join('');$('#dungeon-start').disabled=!team.length}
-function renderTrainingRoster(){const root=$('#training-roster');if(!root)return;const owned=sortPants(items.filter(x=>state.owned[x.id]),$('#train-sort')?.value);root.innerHTML=owned.length?owned.map(it=>`<button type="button" class="roster-pants ${it.id===$('#fighter-select')?.value?'selected':''}" data-train-id="${it.id}"><img src="${encodeURI(it.src)}" alt=""><span>${esc(it.name)}</span><small>Lv.${ensurePantsGrowth(it.id).level} · ${rarityInfo[it.rarity].jp}</small></button>`).join(''):'<p class="roster-empty">ガチャでパンツを集めよう！</p>';root.onclick=e=>{const b=e.target.closest('[data-train-id]');if(b){$('#fighter-select').value=b.dataset.trainId;state.questFighter=b.dataset.trainId;renderFighterProfile()}}}
+function renderDungeonFighters(){const root=$('#dungeon-fighter-cards');if(!root)return;const owned=sortPants(items.filter(x=>state.owned[x.id]),$('#team-sort')?.value),team=normalizeQuestTeam();$('#quest-team-summary').innerHTML=Array.from({length:5},(_,i)=>{const it=items.find(x=>x.id===team[i]);return it?`<button type="button" class="team-slot filled" data-team-remove="${it.id}" aria-label="${esc(it.name)}をチームから外す" title="タップで外す"><img src="${encodeURI(it.src)}" alt=""><b>${esc(it.name)}</b><span class="team-slot-remove" aria-hidden="true">×</span></button>`:`<span class="team-slot"><i>${i+1}</i><small>空き枠</small></span>`}).join('');root.innerHTML=owned.map(it=>{const selected=team.includes(String(it.id));return `<button type="button" class="quest-fighter-card ${selected?'selected':''} r-${it.rarity}" data-quest-fighter="${it.id}"><img loading="lazy" decoding="async" src="${encodeURI(it.src)}" alt=""><b>${esc(it.name)}</b><small>Lv.${ensurePantsGrowth(it.id).level} · ${rarityInfo[it.rarity].jp}</small><em>${selected?'✓ 編成中':'タップで編成'}</em></button>`}).join('');$('#dungeon-start').disabled=!team.length}
+function renderTrainingRoster(){const root=$('#training-roster');if(!root)return;const owned=sortPants(items.filter(x=>state.owned[x.id]),$('#train-sort')?.value);root.innerHTML=owned.length?owned.map(it=>`<button type="button" class="roster-pants ${it.id===$('#fighter-select')?.value?'selected':''}" data-train-id="${it.id}"><img loading="lazy" decoding="async" src="${encodeURI(it.src)}" alt=""><span>${esc(it.name)}</span><small>Lv.${ensurePantsGrowth(it.id).level} · ${rarityInfo[it.rarity].jp}</small></button>`).join(''):'<p class="roster-empty">ガチャでパンツを集めよう！</p>';root.onclick=e=>{const b=e.target.closest('[data-train-id]');if(b){$('#fighter-select').value=b.dataset.trainId;state.questFighter=b.dataset.trainId;renderFighterProfile()}}}
 function syncTeamActive(b){const alive=b.team.map((m,i)=>m.hp>0?i:-1).filter(i=>i>=0);if(!alive.length)return b.team[0];if(!alive.includes(b.activeIndex))b.activeIndex=alive[0];return b.team[b.activeIndex]}
 function renderDungeonFloors(){const area=$('#dungeon-area'),floor=$('#dungeon-floor');if(!area||!floor)return;const current=area.value||state.questArea||questAreas[0].id;area.innerHTML=questAreas.map((a,ai)=>`<option value="${a.id}" ${isAreaUnlocked(ai)?'':'disabled'}>${isAreaUnlocked(ai)?'':'🔒 '}${a.name}</option>`).join('');area.value=questAreas.some(a=>a.id===current)?current:questAreas[0].id;const data=questAreas.find(a=>a.id===area.value),old=Number(floor.value)||1;floor.innerHTML=data.stages.map((s,i)=>{const unlocked=isStageUnlocked(questAreas.indexOf(data),i+1);return `<option value="${i+1}" ${unlocked?'':'disabled'}>${unlocked?'':'🔒 '}第${i+1}面「${s.name}」${s.boss?'・BOSS':''}${unlocked?'':'（前のステージをクリアで解放）'}</option>`}).join('');floor.value=String(Math.min(old,data.stages.length));if(!isStageUnlocked(questAreas.indexOf(data),Number(floor.value))){let f=data.stages.length;while(f>1&&!isStageUnlocked(questAreas.indexOf(data),f))f--;floor.value=String(f)}$('#active-dungeon-title').textContent=data.name;$('#battle-arena').style.setProperty('--battle-scene-background',`url("${data.background}")`);$('#dungeon-progress').textContent=`全${data.stages.length}ステージ`;
  const cards=$('#dungeon-area-cards');if(cards)cards.innerHTML=questAreas.map((a,ai)=>{const unlocked=isAreaUnlocked(ai);return `<button type="button" class="quest-area-card ${a.id===data.id?'selected':''} ${unlocked?'':'locked'}" data-area="${a.id}" ${unlocked?'':'disabled aria-disabled="true"'} style="background-image:linear-gradient(#21163255,#211632bb),url('${a.background}')"><b>${unlocked?'':'🔒 '}${a.name}</b><small>${unlocked?'3ステージ':'前のエリアをクリアで解放'}</small></button>`}).join('');const stages=$('#dungeon-stage-cards');if(stages)stages.innerHTML=data.stages.map((s,i)=>{const unlocked=isStageUnlocked(questAreas.indexOf(data),i+1);return `<button type="button" class="quest-stage-card ${Number(floor.value)===i+1?'selected':''} ${unlocked?'':'locked'}" data-floor="${i+1}" ${unlocked?'':'disabled aria-disabled="true"'}><img src="${s.image}" alt=""><span>${unlocked?'':'🔒 '}${i+1}. ${s.name}</span>${s.boss?'<b>BOSS</b>':''}${unlocked?'':'<small>前のステージをクリアで解放</small>'}</button>`}).join('');renderDungeonFighters()}
@@ -640,7 +648,7 @@ function rollEvent(eventId){const ev=eventById(eventId);if(!ev)return roll();con
   if(n<r.other){const pool=items.filter(x=>x.rarity===rarity&&!allEventPickupKeys().includes(x.key));if(pool.length)return pool[Math.floor(Math.random()*pool.length)]}n-=r.other}
  for(const rarity of['R','N']){const r=ev.rates[rarity];if(n<r.other){const pool=items.filter(x=>x.rarity===rarity&&!allEventPickupKeys().includes(x.key));return pool[Math.floor(Math.random()*pool.length)]}n-=r.other}
  const pool=items.filter(x=>x.rarity==='N'&&!allEventPickupKeys().includes(x.key));return pool[Math.floor(Math.random()*pool.length)]}
-function eventCardsHtml(ev){return eventPickupItems(ev).map(it=>`<button type="button" class="event-pickup-card r-${it.rarity}" data-event-item="${it.id}"><img loading="lazy" src="${encodeURI(it.src)}" alt="${esc(it.name)}"><b>${esc(it.name)}</b><small>${rarityInfo[it.rarity].jp} · ピックアップ ${ev.rates[it.rarity].pickupEach}%</small><em>${esc(it.flavor||'')}</em></button>`).join('')}
+function eventCardsHtml(ev){return eventPickupItems(ev).map(it=>`<button type="button" class="event-pickup-card r-${it.rarity}" data-event-item="${it.id}"><img loading="lazy" decoding="async" src="${encodeURI(it.src)}" alt="${esc(it.name)}"><b>${esc(it.name)}</b><small>${rarityInfo[it.rarity].jp} · ピックアップ ${ev.rates[it.rarity].pickupEach}%</small><em>${esc(it.flavor||'')}</em></button>`).join('')}
 function eventPanelHtml(ev,past){const fmt=d=>{const t=new Date(d);return `${t.getFullYear()}/${t.getMonth()+1}/${t.getDate()}`};
  return `<div class="past-event-block"><div class="panel-head"><div><div class="eyebrow">${past?'PAST EVENT':'SEASON EVENT · 期間限定'}</div><h3>${esc(ev.name)}</h3></div><div class="rates"><span>${past?'開催期間':'開催期間'} ${fmt(ev.start)}〜${fmt(ev.end)}</span></div></div>
  <p class="event-note">✨ 新規6点がピックアップ！（LR ${ev.rates.LR.pickupEach}% / UR 各${ev.rates.UR.pickupEach}% / SR 各${ev.rates.SR.pickupEach}%）${past?'終了したイベントだけど、ここからいつでも引けるよ。':'イベント終了後は「過去のイベントガチャ」に移って、そこからいつでも引けるよ。恒常ガチャには入らないよ。'}</p>
@@ -1170,7 +1178,7 @@ renderGrid=function(){
  collectOrigRenderGrid();
  document.querySelectorAll('#collection-grid .item-card:not(.locked)').forEach(card=>{
   const img=card.querySelector('img');if(!img)return;
-  const it=items.find(x=>x.src===decodeURI(img.getAttribute('src')||''));if(!it)return;
+  const it=items[Number(card.dataset.itemId)];if(!it)return;
   card.dataset.itemId=it.id;
   const fav=document.createElement('button');
   fav.type='button';fav.className='collect-fav-btn'+(collectIsFav(it.id)?' active':'');
@@ -1464,3 +1472,156 @@ openPantsInspection=function(id){
 evoEnsureTrainingButtons();
 evoSyncTraining();
 renderGrid();
+
+
+/* ===== 全体最適化 (2026-12-23, cache perf1) =====
+   仕様・デザイン・見た目は不変。非表示セクションの再描画を
+   表示時まで遅延し、変化のない再描画を省略する。
+   進化データとガチャラインナップはアイドル時間に読み込む。 */
+(function(){
+ const perfState=window.__perfState||(window.__perfState={mode:'start',dirty:new Set()});
+ const dirty=perfState.dirty;
+ const sigs={};
+ const ownedSig=()=>{let s='';for(const id in state.owned)s+=id+':'+state.owned[id]+',';return s};
+ const growthSig=()=>{const g=state.pantsGrowth||{};let s='';for(const id in g)s+=id+':'+(g[id].level||1)+'/'+(g[id].skill||1)+',';return s};
+ const affectionSig=()=>{const a=state.affection||{};let s='';for(const id in a)s+=id+':'+(typeof collectAffectionLv==='function'?collectAffectionLv(id):a[id])+',';return s};
+ const evoSig=()=>JSON.stringify(state.evolution||{})+'|'+(window.PANTS_EVOLUTION?1:0);
+ function guard(name,parts,sigFn,orig){
+  return function(){
+   if(!parts.includes(perfState.mode)){dirty.add(name);return}
+   const sig=sigFn();
+   if(sig&&sigs[name]===sig)return;
+   sigs[name]=sig;
+   dirty.delete(name);
+   return orig.apply(this,arguments)}}
+ const flushers={};
+ function wrap(name,parts,sigFn){
+  const orig=window[name];
+  if(typeof orig!=='function')return;
+  const wrapped=guard(name,parts,sigFn,orig);
+  window[name]=wrapped;
+  flushers[name]=()=>{if(dirty.has(name))wrapped()}}
+ /* 図鑑: コレクション表示中だけ描画。変化がなければ再構築しない */
+ wrap('renderGrid',['collection'],()=>
+  ($('#collection-sort')?.value||'')+'|'+(onlyOwned?1:0)+'|'+ownedSig()+'|'+
+  (state.favorites||[]).join(',')+'|'+affectionSig()+'|'+evoSig());
+ /* 育成一覧・チーム編成候補 */
+ wrap('renderTrainingRoster',['training'],()=>
+  ($('#train-sort')?.value||'')+'|'+ownedSig()+'|'+growthSig()+'|'+
+  ($('#fighter-select')?.value||'')+'|'+evoSig());
+ wrap('renderDungeonFighters',['adventure'],()=>
+  ($('#team-sort')?.value||'')+'|'+ownedSig()+'|'+growthSig()+'|'+
+  (state.questTeam||[]).join(',')+'|'+evoSig());
+ /* 育成プロフィール（進化ボタン含む） */
+ wrap('renderFighterProfile',['training'],()=>{
+  const id=$('#fighter-select')?.value||state.questFighter||'';
+  return id+'|'+JSON.stringify(state.pantsGrowth?.[id]||{})+'|'+state.coins+'|'+
+   JSON.stringify(state.affection?.[id]||0)+'|'+evoSig()});
+ /* ダンジョンのエリア・ステージカード */
+ wrap('renderDungeonFloors',['adventure','training'],()=>
+  ($('#dungeon-area')?.value||'')+'|'+($('#dungeon-floor')?.value||'')+'|'+
+  JSON.stringify(state.dungeonProgress||{}));
+ /* ミニゲーム（毎日セット・コーデ・工場・マイルストーン） */
+ wrap('renderEarnings',['minigame'],()=>{
+  const d=state.daily||{};
+  return [typeof localDay==='function'?localDay():'',state.bonusDate,state.loginStreak,
+   JSON.stringify(state.collectionClaimed||[]),ownedSig(),
+   state.outfitDate,state.outfitCount,(state.outfitChoices||[]).join(','),
+   state.outfitBestScore,state.factoryDate,state.factoryCount,state.factoryScore,
+   JSON.stringify(d)].join('|')});
+ /* イベントガチャパネル */
+ wrap('renderEventGacha',['gacha'],()=>
+  (typeof showPastEvents!=='undefined'&&showPastEvents?1:0)+'|'+state.coins+'|'+
+  (state.pityCount||0)+'|'+ownedSig());
+ /* 天井バー・きらめき交換所: 変化時だけ再描画 */
+ wrap('wakuRenderPity',['gacha'],()=>String(state.pityCount||0));
+ wrap('wakuRenderSparkShop',['gacha'],()=>(state.sparkShards||0)+'|'+ownedSig());
+ /* お気に入り部屋・コンプ率パネル */
+ if(typeof collectRenderPanels==='function'){
+  const origPanels=collectRenderPanels;
+  collectRenderPanels=guard('collectRenderPanels',['collection'],
+   ()=>ownedSig()+'|'+(state.favorites||[]).join(',')+'|'+
+    affectionSig()+'|'+evoSig(),origPanels);
+  flushers.collectRenderPanels=()=>{if(dirty.has('collectRenderPanels'))collectRenderPanels()}}
+ /* ガチャラインナップ（183枚）はアイドル時間／近づいたときに構築 */
+ let lineupBuilt=false,lineupScheduled=false;
+ const origLineup=renderGachaLineup.__perfOrig||renderGachaLineup;
+ function buildLineup(){
+  if(lineupBuilt||!items.length)return;
+  lineupBuilt=true;dirty.delete('renderGachaLineup');origLineup()}
+ function scheduleLineup(){
+  if(lineupBuilt||lineupScheduled)return;
+  lineupScheduled=true;
+  const run=()=>{lineupScheduled=false;buildLineup()};
+  if(window.requestIdleCallback)requestIdleCallback(run,{timeout:4000});
+  else setTimeout(run,1200)}
+ renderGachaLineup=function(){if(!lineupBuilt)scheduleLineup()};
+ flushers.renderGachaLineup=()=>{if(!lineupBuilt)scheduleLineup()};
+ const lineupRoot=document.getElementById('gacha-lineup');
+ if(lineupRoot&&window.IntersectionObserver){
+  const io=new IntersectionObserver(es=>{
+   if(perfState.mode==='gacha'&&es.some(e=>e.isIntersecting)){buildLineup();io.disconnect()}
+  },{rootMargin:'700px'});
+  io.observe(lineupRoot)}
+ /* 進化データ（GitHub版は約2.6MB）はアイドル時間に遅延読み込み */
+ let evoLoading=false;
+ function loadEvolutionData(){
+  if(window.PANTS_EVOLUTION||evoLoading)return;
+  evoLoading=true;
+  const isData=items.length&&String(items[0]._evoBaseSrc||items[0].src||'').startsWith('data:');
+  const files=isData?['evolution-data-1.js?v=perf1','evolution-data-2.js?v=perf1']
+                    :['evolution-data.js?v=perf1'];
+  const loadNext=i=>{
+   if(i>=files.length){
+    /* 進化後の姿が表示に反映されるよう、関係する描画をやり直す */
+    ['renderGrid','renderTrainingRoster','renderDungeonFighters',
+     'renderFighterProfile','collectRenderPanels'].forEach(n=>{delete sigs[n];dirty.add(n)});
+    flushMode(perfState.mode);
+    if(typeof evoSyncTraining==='function'&&perfState.mode==='training')evoSyncTraining();
+    return}
+   const sc=document.createElement('script');
+   sc.src=files[i];
+   sc.onload=()=>loadNext(i+1);
+   sc.onerror=()=>loadNext(i+1);
+   document.head.append(sc)};
+  loadNext(0)}
+ function scheduleEvolution(){
+  const run=()=>loadEvolutionData();
+  if(window.requestIdleCallback)requestIdleCallback(run,{timeout:6000});
+  else setTimeout(run,2500)}
+ /* モード切替時に、その画面の遅延描画をまとめて実行 */
+ function flushMode(mode){
+  const map={
+   gacha:['renderEventGacha','wakuRenderPity','wakuRenderSparkShop','renderGachaLineup'],
+   minigame:['renderEarnings'],
+   training:['renderFighterProfile','renderTrainingRoster','renderDungeonFloors'],
+   adventure:['renderDungeonFloors','renderDungeonFighters'],
+   collection:['renderGrid','collectRenderPanels'],
+   settings:[]};
+  (map[mode]||[]).forEach(n=>{if(flushers[n])flushers[n]()})}
+ window.__perfOnMode=function(mode){
+  perfState.mode=mode;
+  document.body.classList.remove('perf-boot');
+  flushMode(mode);
+  if(mode==='collection'||mode==='training')loadEvolutionData()};
+ /* 起動直後: スタート画面の下ではガチャ画面だけをレイアウト対象にする
+    （冒険をはじめる→showMode('gacha') と同じ状態を先に作る） */
+ document.querySelectorAll('[data-view-part]').forEach(el=>
+  el.classList.toggle('mode-hidden',el.dataset.viewPart!=='gacha'));
+ const layout=document.querySelector('.dungeon-layout');
+ if(layout)layout.classList.remove('single-mode');
+ document.body.classList.add('perf-boot');
+ const startBtn=document.getElementById('start-game');
+ if(startBtn)startBtn.addEventListener('click',()=>
+  document.body.classList.remove('perf-boot'),{capture:true});
+
+ /* 画面外パネルのアニメーションは止める（見えている間は従来どおり） */
+ if(window.IntersectionObserver){
+  const io2=new IntersectionObserver(es=>{
+   es.forEach(e=>e.target.classList.toggle('perf-offscreen',!e.isIntersecting));
+  },{rootMargin:'200px'});
+  document.querySelectorAll('.hero,.summon-panel,.earnings-section,.dungeon-section,.collection-section,.settings-section')
+   .forEach(el=>io2.observe(el))}
+ scheduleLineup();
+ scheduleEvolution();
+})();
