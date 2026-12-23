@@ -125,3 +125,25 @@ body.battle-in-progress .collection-training-nav{display:none!important}
 /* locked stages */
 .quest-area-card.locked,.quest-stage-card.locked{filter:grayscale(.85) brightness(.55);cursor:not-allowed;opacity:.75}
 .quest-stage-card.locked small{display:block;font-size:.72em;opacity:.9}
+
+/* ===== バトル2.0 (2026-12-23, cache battle2) ===== */
+.bt-break-wrap{width:min(100%,220px);margin:4px auto 0}
+.bt-shield-track,.bt-break-track{height:7px;border-radius:99px;background:#00000022;overflow:hidden;margin-top:3px}
+.bt-shield-track:empty{display:none}
+#bt-shield-bar{display:block;height:100%;width:0;background:linear-gradient(90deg,#8fd8ff,#c9f2ff);transition:width .25s}
+#bt-break-bar{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffb347,#ff5f8f);transition:width .2s}
+.bt-break-track.broken #bt-break-bar{background:linear-gradient(90deg,#ffe27a,#ff85c8)}
+#bt-break-label{display:block;font-size:11px;font-weight:700;opacity:.85;margin-top:2px}
+.battle-guard-button{font-weight:800}
+.battle-guard-button.guard-perfect{animation:btGuardPulse .45s ease-in-out infinite alternate;background:linear-gradient(135deg,#ffe27a,#ff85c8);color:#5b2140}
+@keyframes btGuardPulse{from{transform:scale(1)}to{transform:scale(1.12)}}
+.battle-float.crit{color:#ffd23f;font-size:clamp(20px,6vw,32px);font-weight:900;text-shadow:0 2px 0 #b3541e,0 4px 14px #0006}
+.battle-float.weak{color:#7CFC9B;font-weight:900;text-shadow:0 2px 8px #0007}
+.battle-float.break{color:#ffe27a;font-size:clamp(20px,6vw,34px);font-weight:900;text-shadow:0 2px 0 #c2185b,0 4px 16px #0007}
+.battle-float.shield{color:#bfe9ff;font-weight:800;text-shadow:0 2px 8px #0007}
+.battle-float.burn{color:#ff9a3d;font-weight:800;text-shadow:0 2px 8px #0007}
+.bt-element-badge{position:absolute;top:4px;left:4px;font-size:10px;font-weight:800;padding:2px 6px;border-radius:99px;background:#ffffffcc;color:#5b4a7a;pointer-events:none}
+.bt-element-badge.advantage{background:linear-gradient(135deg,#ffe27a,#ffb3d9);color:#7a1f4d;box-shadow:0 0 10px #ffd23f99}
+.battle-team-card{position:relative}
+.bt-stage-info{display:block;font-size:10px;line-height:1.35;opacity:.9;margin-top:3px;word-break:keep-all}
+@media (prefers-reduced-motion:reduce){.battle-guard-button.guard-perfect{animation:none}}

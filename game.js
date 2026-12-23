@@ -735,3 +735,369 @@ function wakuRenderHeroPickup(){
  root.querySelector('button').onclick=()=>{document.getElementById('event-gacha-panel')?.scrollIntoView({behavior:'smooth',block:'start'})}}
 function wakuInit(){wakuRenderPity();wakuRenderSparkShop();wakuRenderHeroPickup()}
 wakuInit();
+
+/* ===== バトル2.0 (2026-12-23, cache battle2) =====
+   弱点属性 / クリティカル / ブレイク / ガードのタイミング /
+   エリア別ギミック / 敵スケーリング再設計 / 報酬増量。
+   既存セーブ互換: 新フィールドはバトル内のみ。 */
+const BT_ELEMENTS=[['炎','🔥'],['水','💧'],['氷','❄️'],['雷','⚡'],['光','✨'],['闇','🌙'],['風','🍃'],['地','🪨']];
+const BT_WEAK=[0,4,0,3,2,5,3,1,0]; /* エリアごとの弱点属性index */
+const BT_TRAITS=[
+ {name:'のんびり',desc:'ギミックなし。まずは慣れよう'},
+ {name:'星の加護',desc:'敵が少しずつ回復する'},
+ {name:'お菓子シールド',desc:'シールドはスキルとクリティカルで2倍削れる'},
+ {name:'疾風',desc:'敵の攻撃が速い'},
+ {name:'花の再生',desc:'敵が回復する。ブレイクで止めよう'},
+ {name:'星冠の裁き',desc:'全体攻撃が強烈。ガードのタイミングが大事'},
+ {name:'深海シールド',desc:'シールド＋回復。弱点とスキルで割ろう'},
+ {name:'業火',desc:'攻撃でやけど。HP半分以下で激怒する'},
+ {name:'凍結シールド',desc:'攻撃で凍結（攻撃速度ダウン）＋シールド'}];
+function btElementOf(item){
+ const t=String(item.key||'').toLowerCase().split('_'),has=(...v)=>v.some(x=>t.includes(x));
+ if(has('flame','fire','phoenix','magma','volcano','dragon','sun','sakura'))return 0;
+ if(has('ocean','sea','mermaid','coral','poseidon','abyss','shark','slime','aqua'))return 1;
+ if(has('ice','snow','crystal','aurora','penguin','frost'))return 2;
+ if(has('thunder','storm','electric','robot','mecha','internet','slot','machine'))return 3;
+ if(has('angel','goddess','unicorn','fairy','star','genesis','empress','palace','lotus'))return 4;
+ if(has('ghost','reaper','blackhole','halloween','vampire','abyss'))return 5;
+ if(has('cloud','sky','balloon','bee','ribbon','feather'))return 6;
+ if(has('forest','garden','mushroom','earth','rock','golem'))return 7;
+ let h=0;for(const c of String(item.key||''))h=(h*31+c.charCodeAt(0))>>>0;return h%8}
+function btStats(ai,floor,boss){
+ const g=ai*3+floor;
+ return {g,
+  totalHp:Math.round(700*Math.pow(1.10,g-1)*(boss?1.25:1)),
+  atk:Math.round(13*Math.pow(1.085,g-1)*(boss?1.22:1)),
+  interval:Math.max(1550,2500-g*35)*(boss?1.08:1)*(ai===3?0.8:1)}}
+function btRewards(ai,floor,boss){
+ return {coin:Math.round((60+ai*35+floor*20+(boss?90:0))*(1+ai*0.22)),
+         xp:Math.round((45+ai*25+floor*15+(boss?70:0))*(1+ai*0.18))}}
+function btShieldRate(ai){return ai===2?0.25:ai===6?0.3:ai===8?0.3:0}
+function btRegenRate(ai){return ai===1?0.008:ai===4?0.014:ai===6?0.01:0}
+function btFx(kind,text,side){
+ const host=$('#battle-arena');if(!host)return;
+ const el=document.createElement('span');el.className='battle-float '+kind;el.textContent=text;
+ el.style.left=side==='enemy'?(62+Math.random()*16)+'%':(20+Math.random()*16)+'%';
+ el.style.top=(30+Math.random()*22)+'%';
+ host.append(el);setTimeout(()=>el.remove(),1000)}
+function btDealDamage(m,target,base,opts={}){
+ const b=battle;if(!b||!target||target.hp<=0)return 0;
+ const now=b.elapsed,weak=m&&m.element===b.weakEl;
+ let dmg=base*(weak?1.35:1)*(target.brokenUntil>now?1.5:1);
+ dmg=Math.max(1,Math.round(dmg));
+ let shieldHit=0;
+ if(target.shield>0){
+  const mult=(opts.crit||opts.skill)?2:1;
+  shieldHit=Math.min(target.shield,dmg*mult);
+  target.shield-=shieldHit;
+  const absorbed=Math.ceil(shieldHit/mult);
+  dmg=Math.max(0,dmg-absorbed);
+  if(target.shield<=0&&shieldHit>0){btFx('break','シールド破壊!','enemy');playSfx('jackpot');
+   target.breakGauge=Math.min(100,(target.breakGauge||0)+35)}}
+ if(dmg>0)target.hp-=dmg;
+ /* ブレイクゲージ */
+ if(target.brokenUntil<=now){
+  target.breakGauge=Math.min(100,(target.breakGauge||0)+(dmg+shieldHit)/target.maxHp*150+(opts.crit?5:0)+(weak?3:0));
+  if(target.breakGauge>=100&&target.hp>0){
+   target.breakGauge=0;target.brokenUntil=now+6000;
+   btFx('break','💥 BREAK!','enemy');playSfx('jackpot');
+   $('#battle-log').textContent='💥 ブレイク！ 6秒間、敵は動けず受けるダメージ1.5倍！ スキルを叩き込もう！';
+   const arena=$('#battle-arena');arena?.classList.add('impact');
+   setTimeout(()=>arena?.classList.remove('impact'),520)}}
+ if(opts.crit)btFx('crit','CRITICAL -'+dmg,'enemy');
+ else if(weak&&dmg>0)btFx('weak','弱点! -'+dmg,'enemy');
+ else if(dmg>0)battleFx(opts.skill?'ultimate':'impact',dmg,'enemy');
+ else if(shieldHit>0)btFx('shield','🛡️ -'+shieldHit,'enemy');
+ b.enemyHp=target.hp;
+ if(target.hp<=0&&target===b.enemies[b.enemyIndex])advanceEnemy();
+ return dmg}
+function btGuard(){
+ const b=battle;if(!b?.active||b.paused)return;
+ const now=b.elapsed;
+ if(now<(b.guardCdUntil||0))return;
+ b.guardCdUntil=now+14000;
+ const perfect=b.enemyWarning>0;
+ for(const m of b.team){if(m.hp>0){m.guardUntil=now+2600;
+  if(perfect)m.skillGauge=Math.min(100,m.skillGauge+15)}}
+ if(perfect){b.perfectGuardUntil=now+2600;
+  btFx('break','✨ PERFECT GUARD!','player');playSfx('jackpot');
+  $('#battle-log').textContent='✨ パーフェクトガード！ 全体攻撃をほぼ無効化＋全員のゲージアップ！'}
+ else{$('#battle-log').textContent='🛡️ ガード！ 2.6秒間、受けるダメージを軽減！';playSfx('tap')}
+ updateBattleUi()}
+function btEnsureBattleUi(){
+ const controls=$('.battle-live-controls');
+ if(controls&&!$('#battle-guard2')){
+  const btn=document.createElement('button');
+  btn.type='button';btn.id='battle-guard2';btn.className='battle-guard-button';
+  btn.textContent='🛡️ ガード';btn.onclick=btGuard;controls.append(btn)}
+ const unit=$('.enemy-unit');
+ if(unit&&!$('#bt-break')){
+  const wrap=document.createElement('div');wrap.className='bt-break-wrap';
+  wrap.innerHTML='<div class="bt-shield-track"><i id="bt-shield-bar"></i></div>'+
+   '<div class="bt-break-track"><i id="bt-break-bar"></i></div>'+
+   '<small id="bt-break-label"></small>';
+  unit.append(wrap)}}
+const _btOrigUpdate=updateBattleUi;
+updateBattleUi=function(){
+ _btOrigUpdate();
+ const b=battle;if(!b)return;
+ btEnsureBattleUi();
+ const e=b.enemies[b.enemyIndex];
+ const bar=$('#bt-break-bar'),label=$('#bt-break-label'),shield=$('#bt-shield-bar');
+ if(e&&bar){const broken=e.brokenUntil>b.elapsed;
+  bar.style.width=(broken?Math.max(0,(e.brokenUntil-b.elapsed)/60):(e.breakGauge||0))+'%';
+  bar.parentElement.classList.toggle('broken',broken);
+  if(label)label.textContent=broken?'💥 BREAK中！ ダメージ1.5倍':
+   'ブレイク '+Math.floor(e.breakGauge||0)+'%'+(e.shield>0?'　🛡️シールド '+Math.ceil(e.shield):'');
+  if(shield)shield.style.width=(e.maxShield?e.shield/e.maxShield*100:0)+'%'}
+ const guard=$('#battle-guard2');
+ if(guard){const cd=Math.max(0,(b.guardCdUntil||0)-b.elapsed);
+  guard.disabled=cd>0||b.paused;
+  guard.textContent=cd>0?'🛡️ '+Math.ceil(cd/1000):'🛡️ ガード';
+  guard.classList.toggle('guard-perfect',b.enemyWarning>0&&cd<=0)}};
+const _btOrigRenderFloors=renderDungeonFloors;
+renderDungeonFloors=function(){
+ _btOrigRenderFloors();
+ const area=$('#dungeon-area');if(!area)return;
+ const ai=questAreas.findIndex(a=>a.id===area.value);if(ai<0)return;
+ const weak=BT_ELEMENTS[BT_WEAK[ai]],trait=BT_TRAITS[ai];
+ document.querySelectorAll('#dungeon-stage-cards .quest-stage-card').forEach((card,i)=>{
+  const st=btStats(ai,i+1,i===2),rw=btRewards(ai,i+1,i===2);
+  const info=document.createElement('small');info.className='bt-stage-info';
+  info.textContent='弱点 '+weak[1]+weak[0]+'　'+trait.name+'　敵HP '+st.totalHp.toLocaleString()+'　🪙'+rw.coin;
+  card.append(info)});
+ const desc=$('#active-dungeon-description');
+ if(desc)desc.textContent='弱点は'+weak[1]+weak[0]+'属性（ダメージ1.35倍）。ギミック「'+trait.name+'」：'+trait.desc+'。ブレイクとガードを駆使して進もう！'};
+startQuestBattle=function(){
+ if(battle)return;
+ const ids=normalizeQuestTeam(),
+  party=ids.map(id=>items.find(it=>String(it.id)===id&&state.owned[it.id])).filter(Boolean);
+ if(!party.length){$('#battle-log').textContent='まずコレクションから1〜5人のチームを編成してね。';return}
+ const area=questAreas.find(x=>x.id===$('#dungeon-area').value)||questAreas[0],
+  floor=Number($('#dungeon-floor').value)||1,stage=area.stages[floor-1];
+ if(!stage)return;
+ const ai=questAreas.indexOf(area);
+ if(!isStageUnlocked(ai,floor)){
+  $('#battle-log').textContent='🔒 このステージはまだ解放されていないよ。前のステージをクリアしてね！';
+  playSfx('miss');return}
+ const members=party.map(item=>{
+  const growth=ensurePantsGrowth(item.id),stats=pantsStats(item);
+  return {item,growth,stats,hp:Math.round(stats.hp),maxHp:Math.round(stats.hp),
+   skillGauge:0,attackClock:Math.random()*500,skill:combatSkillFor(item),
+   element:btElementOf(item),guardUntil:0,invulnerableUntil:0,regenUntil:0,
+   regenClock:0,atkBuffUntil:0,speedBuffUntil:0,burnUntil:0,burnClock:0,frozenUntil:0}});
+ const st=btStats(ai,floor,Boolean(stage.boss)),
+  enemyCount=stage.boss?1:(floor===1?2:3),
+  eachHp=Math.round(st.totalHp/enemyCount),
+  shieldRate=btShieldRate(ai);
+ const enemies=Array.from({length:enemyCount},(_,i)=>({
+  name:enemyCount>1?stage.enemy+' '+(i+1):stage.enemy,icon:stage.icon,
+  hp:eachHp,maxHp:eachHp,atk:st.atk,interval:st.interval,
+  shield:Math.round(eachHp*shieldRate),maxShield:Math.round(eachHp*shieldRate),
+  breakGauge:0,brokenUntil:0,regenClock:0,
+  attackClock:1300+i*500,defDownUntil:0,atkDownUntil:0,slowUntil:0}));
+ state.questTeam=party.map(x=>String(x.id));
+ state.questFighter=state.questTeam[0];
+ $('#dungeon-fighter-select').value=state.questTeam[0];
+ $('#fighter-select').value=state.questTeam[0];
+ renderFighterProfile();
+ battle={team:members,teamSize:members.length,activeIndex:0,enemies,enemyIndex:0,
+  item:members[0].item,growth:members[0].growth,stats:members[0].stats,
+  hp:members[0].hp,maxHp:members[0].maxHp,charge:0,enemy:enemies[0],
+  enemyHp:enemies[0].hp,enemyMax:enemies[0].maxHp,floor,areaId:area.id,ai,
+  areaName:area.name,stageName:stage.name,boss:Boolean(stage.boss),
+  globalStage:st.g,weakEl:BT_WEAK[ai],trait:BT_TRAITS[ai],
+  firstClear:stageClearedCount(area.id)<floor,
+  enemyTurn:0,elapsed:0,enemyWarning:0,autoSkill:true,paused:false,speed:1,
+  combo:0,lastSkillAt:0,hitCombo:0,lastHitAt:0,maxHitCombo:0,critCount:0,
+  guardCdUntil:0,perfectGuardUntil:0,active:true,busy:false,timer:null};
+ document.body.classList.add('battle-in-progress');
+ $('.battle-card').classList.add('battle-fullscreen');
+ $('#battle-controls').classList.remove('hidden');
+ $('#battle-result').classList.add('hidden');
+ $('#dungeon-start').disabled=true;$('#dungeon-area').disabled=true;
+ $('#dungeon-floor').disabled=true;$('#dungeon-fighter-select').disabled=true;
+ $('#battle-warning').classList.add('hidden');
+ btEnsureBattleUi();
+ renderBattleTeamCards();
+ document.querySelectorAll('#battle-party .battle-team-card').forEach((card,i)=>{
+  const m=members[i];if(!m)return;
+  const badge=document.createElement('span');badge.className='bt-element-badge';
+  badge.textContent=BT_ELEMENTS[m.element][1]+BT_ELEMENTS[m.element][0];
+  if(m.element===battle.weakEl)badge.classList.add('advantage');
+  card.append(badge)});
+ updateBattleUi();
+ const weak=BT_ELEMENTS[battle.weakEl];
+ $('#battle-log').textContent=area.name+'「'+stage.name+'」へ！ 弱点は'+weak[1]+weak[0]+
+  '属性。ギミック「'+battle.trait.name+'」。ブレイクゲージを溜めて、全体攻撃は🛡️ガードで受けよう！';
+ playBattleCinematic('start',members.length+'人チーム出撃！',enemies.length+'体の敵が現れた！');
+ battle.timer=setInterval(()=>battleStep(100),100);
+ setBgmScene('battle')};
+battleStep=function(realMs){
+ const b=battle;if(!b?.active||b.paused)return;
+ const dt=realMs*b.speed,now=b.elapsed+dt;b.elapsed=now;
+ const current=()=>b.enemies[b.enemyIndex];
+ for(const m of b.team){
+  if(m.hp<=0)continue;
+  m.skillGauge=Math.min(100,m.skillGauge+dt*.012*(1+(m.growth.skill||1)*.025));
+  if(m.regenUntil>now&&now-m.regenClock>=1000){m.regenClock=now;
+   m.hp=Math.min(m.maxHp,m.hp+Math.max(1,Math.round(m.maxHp*.025)))}
+  if(m.burnUntil>now&&now-m.burnClock>=1000){m.burnClock=now;
+   const burn=Math.max(1,Math.round(m.maxHp*.02));
+   m.hp=Math.max(0,m.hp-burn);btFx('burn','🔥 -'+burn,'player');
+   if(!b.team.some(x=>x.hp>0)){finishQuestBattle(false);return}}
+  const haste=(m.speedBuffUntil>now?1.24:1)*(m.frozenUntil>now?0.72:1),
+   interval=Math.max(1450,3450-(m.stats.atk-20)*14)/haste;
+  m.attackClock+=dt;
+  if(m.attackClock>=interval){m.attackClock-=interval;
+   const target=current();if(!target)break;
+   const crit=Math.random()<(m.item.rarity==='LR'?0.15:0.12);
+   if(crit)b.critCount++;
+   b.hitCombo=(now-b.lastHitAt<=4000)?b.hitCombo+1:1;b.lastHitAt=now;
+   b.maxHitCombo=Math.max(b.maxHitCombo,b.hitCombo);
+   const comboBonus=1+Math.min(.2,b.hitCombo*.01);
+   const atk=m.stats.atk*(m.atkBuffUntil>now?1.25:1)*comboBonus*(crit?1.8:1);
+   const damage=Math.max(1,Math.round(atk*(.88+Math.random()*.24)*
+    (target.defDownUntil>now?1.18:1)));
+   m.skillGauge=Math.min(100,m.skillGauge+(crit?14:9));
+   m.lastAttack=now;
+   btDealDamage(m,target,damage,{crit});
+   if(!battle?.active)return;
+   const comboEl=$('#battle-combo');
+   if(comboEl&&b.hitCombo>=5){comboEl.textContent=b.hitCombo+' HIT!';
+    comboEl.classList.add('active')}}
+  if(b.autoSkill&&m.skillGauge>=100)castMemberSkill(m,true);
+  if(!battle?.active)return}
+ /* 敵の再生ギミック */
+ const regenRate=btRegenRate(b.ai),cur=current();
+ if(cur&&regenRate>0&&cur.hp>0&&cur.brokenUntil<=now&&now-cur.regenClock>=3000){
+  cur.regenClock=now;
+  const heal=Math.min(cur.maxHp-cur.hp,Math.round(cur.maxHp*regenRate));
+  if(heal>0){cur.hp+=heal;btFx('heal','+'+heal,'enemy')}}
+ /* 後衛の敵の援護攻撃（エリア3以降） */
+ if(b.ai>=2&&!b.boss){
+  for(let qi=b.enemyIndex+1;qi<b.enemies.length;qi++){
+   const q=b.enemies[qi];q.attackClock+=dt;
+   if(q.attackClock>=q.interval*1.7){q.attackClock=0;
+    const alive=b.team.filter(m=>m.hp>0);
+    if(alive.length){const t=alive[Math.floor(Math.random()*alive.length)];
+     let dmg=Math.max(1,Math.round(q.atk*0.45*
+      (t.guardUntil>now?.38:Math.max(.28,1-t.stats.def/(t.stats.def+68)))));
+     if(t.invulnerableUntil>now)dmg=0;
+     t.hp=Math.max(0,t.hp-dmg);battleFx('hit',dmg,'player');
+     if(!b.team.some(m=>m.hp>0)){finishQuestBattle(false);return}}}}}
+ if(b.enemyWarning>0){b.enemyWarning-=dt;
+  if(b.enemyWarning<=0)resolveEnemySpecial()}
+ else{const e=current();
+  if(e&&e.brokenUntil<=now){
+   const enraged=(b.boss||b.ai===7)&&e.hp/e.maxHp<.5,
+    slow=e.slowUntil>now?1.5:1;
+   e.attackClock+=dt;
+   if(e.attackClock>=e.interval*(enraged?0.78:1)*slow){e.attackClock=0;
+    if(b.boss&&b.enemyTurn%3===2){
+     b.enemyWarning=1200;
+     $('#battle-warning').classList.remove('hidden');
+     $('#battle-warning').textContent='⚠ WARNING! ボスの全体攻撃！ 🛡️ガードを押そう！';
+     playSfx('miss')}
+    else if(!b.boss&&b.ai>=5&&b.enemyTurn%5===4)resolveEnemyAttack(true);
+    else resolveEnemyAttack(false)}}}
+ if(b.combo&&now-b.lastSkillAt>5500){b.combo=0;showCombo()}
+ if(b.hitCombo&&now-b.lastHitAt>4000){b.hitCombo=0;
+  const comboEl=$('#battle-combo');
+  if(comboEl&&!b.combo){comboEl.textContent='COMBO';comboEl.classList.remove('active')}}
+ updateBattleUi()};
+resolveEnemyAttack=function(aoe){
+ const b=battle;if(!b?.active)return;
+ const enemy=b.enemies[b.enemyIndex],living=b.team.filter(m=>m.hp>0);
+ if(!enemy||!living.length)return finishQuestBattle(false);
+ b.enemyTurn++;
+ const taunter=living.filter(m=>m.tauntUntil>b.elapsed)
+  .sort((a,c)=>c.tauntUntil-a.tauntUntil)[0],
+  targets=aoe?living:[taunter||living[Math.floor(Math.random()*living.length)]],
+  enraged=(b.boss||b.ai===7)&&enemy.hp/enemy.maxHp<.5;
+ for(const t of targets){
+  const raw=Math.round(enemy.atk*(aoe?0.5:1)*(enraged?1.25:1)*
+   (enemy.atkDownUntil>b.elapsed?.78:1)*(.9+Math.random()*.2));
+  let damage=Math.max(1,Math.round(raw*
+   (b.perfectGuardUntil>b.elapsed?.15:t.guardUntil>b.elapsed?.38:
+    Math.max(.28,1-t.stats.def/(t.stats.def+68)))));
+  if(t.invulnerableUntil>b.elapsed)damage=0;
+  t.hp=Math.max(0,t.hp-damage);
+  t.skillGauge=Math.min(100,t.skillGauge+7);
+  battleFx('hit',damage,'player');
+  if(damage>0&&b.ai===7&&Math.random()<.35){t.burnUntil=b.elapsed+3000;t.burnClock=b.elapsed;
+   btFx('burn','やけど!','player')}
+  if(damage>0&&b.ai===8&&Math.random()<.35){t.frozenUntil=b.elapsed+4000;
+   btFx('shield','❄️ 凍結!','player')}}
+ $('#battle-log').textContent=aoe?
+  enemy.name+'の全体攻撃！ 🛡️ガードで被害を抑えよう！':
+  enemy.name+'の攻撃！ '+targets[0].item.name+'にダメージ。';
+ if(!b.team.some(m=>m.hp>0)){finishQuestBattle(false);return}
+ updateBattleUi()};
+const _btOrigCast=castMemberSkill;
+castMemberSkill=function(m,automatic=false){
+ const b=battle;if(!b?.active||!m)return false;
+ const before=b.enemies.map(e=>({e,hp:e.hp,shield:e.shield}));
+ const ok=_btOrigCast(m,automatic);
+ if(!ok)return ok;
+ /* スキルダメージにシールド・弱点・ブレイクを反映 */
+ for(const rec of before){
+  const dealt=Math.max(0,rec.hp-rec.e.hp);
+  if(dealt<=0)continue;
+  let extra=0;
+  if(rec.shield>0){
+   const absorbed=Math.min(dealt,Math.ceil(rec.shield/2));
+   rec.e.shield=Math.max(0,rec.shield-absorbed*2);
+   rec.e.hp=Math.min(rec.e.maxHp,rec.e.hp+absorbed);
+   if(rec.e.shield<=0)btFx('break','シールド破壊!','enemy')}
+  if(m.element===b.weakEl&&rec.e.hp>0&&rec.e.shield<=0)
+   extra=Math.round(dealt*0.35);
+  if(rec.e.brokenUntil>b.elapsed&&rec.e.hp>0)
+   extra+=Math.round(dealt*0.5);
+  if(extra>0){rec.e.hp-=extra;btFx('weak','弱点/ブレイク +'+extra,'enemy')}
+  if(rec.e.brokenUntil<=b.elapsed&&rec.e.hp>0){
+   rec.e.breakGauge=Math.min(100,(rec.e.breakGauge||0)+dealt/rec.e.maxHp*170);
+   if(rec.e.breakGauge>=100){rec.e.breakGauge=0;rec.e.brokenUntil=b.elapsed+6000;
+    btFx('break','💥 BREAK!','enemy');playSfx('jackpot')}}}
+ const cur=b.enemies[b.enemyIndex];
+ if(cur&&cur.hp<=0&&battle?.active)advanceEnemy();
+ if(battle?.active)updateBattleUi();
+ return ok};
+finishQuestBattle=function(won){
+ if(!battle)return;
+ const b=battle;b.active=false;
+ if(b.timer){clearInterval(b.timer);b.timer=null}
+ $('#battle-warning')?.classList.add('hidden');
+ $('#battle-controls').classList.add('hidden');
+ $('#battle-result').classList.remove('hidden');
+ const rw=btRewards(b.ai,b.floor,b.boss);
+ if(won){
+  const coin=rw.coin+(b.firstClear?Math.round(rw.coin*0.5):0),xp=rw.xp,
+   each=Math.floor(xp/b.team.length),extra=xp%b.team.length;
+  b.team.forEach((m,i)=>m.growth.xp=(m.growth.xp||0)+each+(i<extra?1:0));
+  state.coins=(state.coins||0)+coin;
+  state.dungeonProgress||={};state.dungeonProgress[b.areaId]||={cleared:0};
+  state.dungeonProgress[b.areaId].cleared=
+   Math.max(state.dungeonProgress[b.areaId].cleared||0,b.floor);
+  progressMission('dungeon');
+  $('#battle-result').innerHTML='<b>🎉 勝利！ '+esc(b.stageName)+'クリア！</b>'+
+   '<span>🪙 +'+coin+'コイン'+(b.firstClear?'（初クリアボーナス込み）':'')+
+   '　🌱 チーム全員に経験値 +'+xp+'</span>'+
+   '<span>⏱ '+Math.floor(b.elapsed/1000)+'秒　🔥 最大'+b.maxHitCombo+'HIT　💥 クリティカル'+b.critCount+'回</span>'+
+   (b.boss?'<strong>🏆 '+esc(b.areaName)+'を踏破！</strong>':'');
+  questLog(b.areaName+'の敵を全滅！ チームに経験値を分配！');
+  playSfx('victory');showStageClearScreen(b,coin,xp)}
+ else{
+  const consolation=Math.max(10,Math.round(rw.coin*0.15));
+  state.coins=(state.coins||0)+consolation;
+  $('#battle-result').innerHTML='<b>💫 今回はここまで…</b>'+
+   '<span>🪙 慰めコイン +'+consolation+'　育成・弱点属性の編成・ガードのタイミングを見直して再挑戦しよう。</span>';
+  questLog('チーム全員が戦闘不能…。弱点属性と育成で再挑戦しよう！');
+  playSfx('miss');showStageDefeatScreen(b)}
+ document.body.classList.remove('battle-in-progress');
+ $('.battle-card').classList.remove('battle-fullscreen');
+ battle=null;save();render();renderFighterChoices();renderDungeonFighters();
+ renderDungeonFloors();
+ $('#dungeon-start').disabled=false;$('#dungeon-area').disabled=false;
+ $('#dungeon-floor').disabled=false;$('#dungeon-fighter-select').disabled=false;
+ setBgmScene('home')};
