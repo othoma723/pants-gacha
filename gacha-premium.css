@@ -222,10 +222,10 @@ html,body{max-width:100%;overflow-x:clip}
 .spark-feedback{min-height:18px;margin:8px 0 0;font-size:12px;font-weight:800;color:#ffe9a8}
 .hero-pickup{position:absolute;inset:0;display:grid;place-items:center;z-index:2;pointer-events:none}
 .hero-pickup:empty{display:none}
-.hero-pickup-button{position:relative;pointer-events:auto;border:0;background:none;padding:0;cursor:pointer;animation:waku-hero-float 3.2s ease-in-out infinite;will-change:transform}
-.hero-pickup-button img{width:min(210px,52vw);aspect-ratio:1;object-fit:cover;border-radius:26px;border:2px solid #ffd76d;box-shadow:0 0 0 4px #fff3,0 0 42px #ffd76d99,0 18px 40px #0007}
+.hero-pickup-button{position:relative;pointer-events:auto;border:0;background:none;padding:0;cursor:pointer;animation:waku-hero-float 3.2s ease-in-out infinite;will-change:transform;width:min(210px,100%);max-width:100%}
+.hero-pickup-button img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:26px;border:2px solid #ffd76d;box-shadow:0 0 0 4px #fff3,0 0 42px #ffd76d99,0 18px 40px #0007}
 .hero-pickup-glow{position:absolute;inset:-16%;border-radius:50%;background:conic-gradient(from 0deg,#ff72bc55,#ffd76d55,#73ddff55,#bc76e955,#ff72bc55);animation:waku-spin 9s linear infinite;z-index:-1;will-change:transform}
-.hero-pickup-caption{display:block;margin-top:8px;font-size:11px;line-height:1.5;color:#ffe9b0;text-shadow:0 2px 10px #000}
+.hero-pickup-caption{display:block;margin-top:8px;padding:4px 6px;border-radius:12px;background:#2a1745cc;font-size:11px;line-height:1.5;color:#ffe9b0;overflow-wrap:anywhere}
 .hero-pickup-caption b{font-size:13px;color:#fff}
 @keyframes waku-hero-float{50%{transform:translateY(-12px) rotate(-1.6deg)}}
 @keyframes waku-spin{to{transform:rotate(360deg)}}
@@ -250,4 +250,23 @@ html,body{max-width:100%;overflow-x:clip}
 @media (prefers-reduced-motion:reduce){
  .hero-pickup-button,.hero-pickup-glow,#package-stage.rarity-LR .pack-glow,.reveal-tile.last-tile:not(.revealed) .tile-inner,.reveal-tile.last-holding .tile-inner,.result-stamp.is-new{animation:none}
  .waku-cutin{animation-duration:.4s}
+}
+
+/* Hero pickup LR: keep it fully inside the hero on smartphones.
+   The art column is narrow on mobile, so widen it, un-scale it and size
+   the pickup to the column instead of the viewport. */
+@media (max-width:760px){
+ .hero{grid-template-columns:minmax(0,1fr) 34%}
+ .hero-art{transform:none;min-width:0}
+ .hero-pants{font-size:84px;opacity:.35}
+ .hero-caption{display:none}
+ .hero-pickup{padding:6px 8px}
+ .hero-pickup-button{width:min(150px,100%)}
+ .hero-pickup-button img{border-radius:20px}
+ .hero-pickup-glow{inset:-5%}
+ .hero-pickup-caption{margin-top:6px;font-size:10px}
+ .hero-pickup-caption b{font-size:11px}
+}
+@media (max-width:410px){
+ .hero{grid-template-columns:minmax(0,1fr) 34%;gap:6px}
 }
