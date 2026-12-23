@@ -202,3 +202,52 @@ html,body{max-width:100%;overflow-x:clip}
 .tile-inner{transition-duration:.01ms!important}
 .confetti{display:none}
 }
+
+/* ===== ワクワクガチャ演出 (2026-12-23, cache waku1) =====
+   transform/opacityのみ。重いfilterアニメは使わない。 */
+.pity-box,.pity-line{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:center;margin:12px auto 0;max-width:560px;padding:9px 14px;border:1px solid #ffd76d66;border-radius:14px;background:linear-gradient(100deg,#3a2a12cc,#2a1c43cc);font-size:12px;color:#ffe9b0}
+.pity-line{margin-top:10px}
+.pity-box b,.pity-line b{font-size:16px;color:#ffd76d}
+.pity-bar{flex:1 1 140px;height:8px;border-radius:99px;background:#ffffff22;overflow:hidden}
+.pity-bar i{display:block;width:100%;height:100%;border-radius:99px;background:linear-gradient(90deg,#ff9ede,#ffd76d);transform-origin:left center;transition:transform .5s cubic-bezier(.2,.8,.25,1)}
+.pity-box small,.pity-line small{flex-basis:100%;text-align:center;color:#cdbce0;font-size:10px}
+.spark-shop{margin:12px auto 4px;max-width:640px;padding:12px 14px;border:1px solid #8ef4ff44;border-radius:16px;background:linear-gradient(140deg,#14283acc,#241743cc);text-align:center}
+.spark-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;color:#dff8ff}
+.spark-head b{color:#8ef4ff}
+.spark-note{margin:6px 0 10px;font-size:11px;color:#b9c9e8}
+.spark-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.spark-actions button{border:1px solid #8ef4ff66;border-radius:12px;padding:9px 12px;background:linear-gradient(100deg,#1d4a66,#3b2a6e);color:#eafcff;font-size:12px;font-weight:800;transition:transform .15s,opacity .15s}
+.spark-actions button:hover:not(:disabled){transform:translateY(-2px)}
+.spark-actions button:disabled{opacity:.38;cursor:not-allowed}
+.spark-feedback{min-height:18px;margin:8px 0 0;font-size:12px;font-weight:800;color:#ffe9a8}
+.hero-pickup{position:absolute;inset:0;display:grid;place-items:center;z-index:2;pointer-events:none}
+.hero-pickup:empty{display:none}
+.hero-pickup-button{position:relative;pointer-events:auto;border:0;background:none;padding:0;cursor:pointer;animation:waku-hero-float 3.2s ease-in-out infinite;will-change:transform}
+.hero-pickup-button img{width:min(210px,52vw);aspect-ratio:1;object-fit:cover;border-radius:26px;border:2px solid #ffd76d;box-shadow:0 0 0 4px #fff3,0 0 42px #ffd76d99,0 18px 40px #0007}
+.hero-pickup-glow{position:absolute;inset:-16%;border-radius:50%;background:conic-gradient(from 0deg,#ff72bc55,#ffd76d55,#73ddff55,#bc76e955,#ff72bc55);animation:waku-spin 9s linear infinite;z-index:-1;will-change:transform}
+.hero-pickup-caption{display:block;margin-top:8px;font-size:11px;line-height:1.5;color:#ffe9b0;text-shadow:0 2px 10px #000}
+.hero-pickup-caption b{font-size:13px;color:#fff}
+@keyframes waku-hero-float{50%{transform:translateY(-12px) rotate(-1.6deg)}}
+@keyframes waku-spin{to{transform:rotate(360deg)}}
+#package-stage.rarity-LR .pack-glow{background:conic-gradient(from 0deg,#ff72bc66,#ffd76d66,#73ddff66,#bc76e966,#ff72bc66);border-radius:50%;animation:waku-spin 3.6s linear infinite;will-change:transform,opacity}
+#package-stage.rarity-UR .pack-glow{background:radial-gradient(ellipse,#ffd76d88,transparent 68%)}
+.waku-cutin{position:absolute;left:0;right:0;top:38%;z-index:6;pointer-events:none;text-align:center;font-size:clamp(26px,7vw,46px);font-weight:1000;letter-spacing:.08em;color:#fff;text-shadow:0 3px 0 #7a4a00,0 0 26px #ffd76d;padding:10px 0;background:linear-gradient(90deg,transparent,#b8860bcc 18%,#ffd76ddd 50%,#b8860bcc 82%,transparent);animation:waku-cutin-slide 1.15s cubic-bezier(.16,.9,.24,1) both;will-change:transform,opacity}
+.waku-cutin.r-LR{background:linear-gradient(90deg,transparent,#ff72bccc 14%,#ffd76ddd 38%,#73ddffdd 62%,#bc76e9cc 86%,transparent);text-shadow:0 3px 0 #5b2a86,0 0 30px #fff}
+@keyframes waku-cutin-slide{0%{transform:translateX(-105%) skewX(-10deg);opacity:0}22%{transform:translateX(0) skewX(-10deg);opacity:1}78%{transform:translateX(0) skewX(-10deg);opacity:1}100%{transform:translateX(105%) skewX(-10deg);opacity:0}}
+.waku-new-banner{margin:8px auto 2px;width:max-content;max-width:92%;padding:7px 16px;border-radius:99px;background:linear-gradient(100deg,#ff72bc,#a97ce0);color:#fff;font-size:13px;font-weight:1000;box-shadow:0 6px 20px #d94fa866}
+.waku-new-banner.hidden{display:none}
+.waku-new-banner.pop{animation:waku-pop .55s cubic-bezier(.18,1.45,.32,1) both}
+@keyframes waku-pop{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:1}}
+.result-stamp.is-new{animation:waku-stamp .5s .25s cubic-bezier(.18,1.6,.32,1) both}
+@keyframes waku-stamp{0%{transform:scale(2.4) rotate(-16deg);opacity:0}100%{transform:scale(1) rotate(-6deg);opacity:1}}
+.reveal-content.multi-reveal .tile-back .result-stamp.is-new{animation-name:waku-stamp-tile}
+@keyframes waku-stamp-tile{0%{transform:translateX(-50%) scale(2.2) rotate(-16deg);opacity:0}100%{transform:translateX(-50%) scale(1) rotate(-6deg);opacity:1}}
+.reveal-tile.last-tile .tile-front{border-color:#ffd76d;box-shadow:0 0 0 2px #ffd76d88,0 0 24px #ffd76d66}
+.reveal-tile.last-tile:not(.revealed) .tile-inner{animation:waku-last-pulse 1.1s ease-in-out infinite alternate}
+@keyframes waku-last-pulse{from{transform:scale(1)}to{transform:scale(1.045)}}
+.reveal-tile.last-holding .tile-inner{animation:waku-last-hold .09s linear infinite alternate}
+@keyframes waku-last-hold{from{transform:translateX(-2px) rotate(-1.4deg) scale(1.05)}to{transform:translateX(2px) rotate(1.4deg) scale(1.07)}}
+@media (prefers-reduced-motion:reduce){
+ .hero-pickup-button,.hero-pickup-glow,#package-stage.rarity-LR .pack-glow,.reveal-tile.last-tile:not(.revealed) .tile-inner,.reveal-tile.last-holding .tile-inner,.result-stamp.is-new{animation:none}
+ .waku-cutin{animation-duration:.4s}
+}
