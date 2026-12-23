@@ -831,8 +831,10 @@ function btEnsureBattleUi(){
   btn.type='button';btn.id='battle-guard2';btn.className='battle-guard-button';
   btn.textContent='🛡️ ガード';btn.onclick=btGuard;controls.append(btn)}
  const unit=$('.enemy-unit');
- if(unit&&!$('#bt-break')){
-  const wrap=document.createElement('div');wrap.className='bt-break-wrap';
+ /* 敵画像ずれ修正: 既存ラップを再利用し、重複があれば除去（毎tick追加防止） */
+ document.querySelectorAll('.bt-break-wrap').forEach((w,i)=>{if(i>0)w.remove()});
+ if(unit&&!$('#bt-break-bar')){
+  const wrap=document.createElement('div');wrap.className='bt-break-wrap';wrap.id='bt-break';
   wrap.innerHTML='<div class="bt-shield-track"><i id="bt-shield-bar"></i></div>'+
    '<div class="bt-break-track"><i id="bt-break-bar"></i></div>'+
    '<small id="bt-break-label"></small>';
