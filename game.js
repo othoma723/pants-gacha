@@ -463,6 +463,9 @@ function renderSoundToggle(){const b=$('#sound-toggle');if(b){b.textContent=stat
 function toggleSound(){state.soundEnabled=state.soundEnabled===false;save();renderSoundToggle();if(state.soundEnabled)playSfx('tap')}
 function soundForAction(e){const target=e.target.closest('button,a,select');if(!target||target.disabled||target.id==='sound-toggle'||target.id==='reset-top')return;let sound='tap';if(target.id==='app-update')sound='reveal';else if(target.id==='pull-one'||target.id==='pull-ten')sound='gacha';else if(target.id==='daily-bonus'||target.matches('[data-milestone]'))sound='coin';else if(target.matches('[data-outfit]'))sound='flip';else if(target.id==='submit-outfit')sound='runway';else if(target.id==='start-factory'||target.id==='factory-start-button')sound='factory';else if(target.classList.contains('belt-item'))sound=target.dataset.bonus==='true'?'jackpot':target.classList.contains('good')?'sort':'miss';else if(target.id==='skip-reveal'||target.classList.contains('reveal-tile'))sound='reveal';else if(target.id==='reset')sound='reset';playSfx(sound)}
 
+/* ワクワク演出の定数: init()→render()→wakuRenderPity() より前に初期化必須 */
+const WAKU_PITY=50;
+const WAKU_SPARK_RATE={N:1,R:2,SR:5,UR:12,LR:30};
 init();
 renderSoundToggle();
 $('#sound-toggle').onclick=toggleSound;
@@ -649,8 +652,7 @@ function renderEventGacha(){const root=document.getElementById('event-gacha-pane
  root.querySelectorAll('[data-event-item]').forEach(b=>b.onclick=()=>{const id=b.dataset.eventItem;if(state.owned[id])openPantsInspection(id);else{const it=items.find(x=>x.id===id);alert(`${it.name}\n${it.flavor||''}\nイベントガチャでゲットしよう！`)}})}
 
 /* ===== ワクワクガチャ演出 (2026-12-23, cache waku1) ===== */
-const WAKU_PITY=50;
-const WAKU_SPARK_RATE={N:1,R:2,SR:5,UR:12,LR:30};
+/* WAKU定数はinit()前に宣言済み（TDZ回避） */
 let pendingPityHit=false,fxCutStep=0;
 function wakuForcedRoll(mode,eventId){
  if(mode==='event'){const ev=eventById(eventId);
