@@ -1104,25 +1104,14 @@ finishQuestBattle=function(won){
  $('#dungeon-floor').disabled=false;$('#dungeon-fighter-select').disabled=false;
  setBgmScene('home')};
 
-/* コレクションセット（2026-12-23）: 図鑑コンプ報酬・お気に入り部屋・愛着度 */
-const COLLECT_COMP=[{pct:25,coins:500},{pct:50,coins:1200},{pct:75,coins:2500},{pct:90,coins:5000},{pct:100,coins:10000,spark:100}];
+/* コレクションセット（2026-12-23）: 図鑑コンプ率・お気に入り部屋・愛着度（コンプ報酬は廃止） */
 const COLLECT_FAV_MAX=6;
 const COLLECT_AFFECTION=[{pts:0,title:'なかよし'},{pts:30,title:'親友'},{pts:80,title:'相棒'},{pts:150,title:'家族'},{pts:250,title:'運命の相棒'}];
-state.compClaimed=Array.isArray(state.compClaimed)?state.compClaimed:[];
 state.favorites=Array.isArray(state.favorites)?state.favorites.map(String).slice(0,COLLECT_FAV_MAX):[];
 state.affection=(state.affection&&typeof state.affection==='object')?state.affection:{};
 function collectPermanentItems(){return items.filter(it=>!it.event)}
 function collectOwnedCount(){return collectPermanentItems().filter(it=>state.owned[it.id]).length}
 function collectCompPct(){const total=collectPermanentItems().length||1;return Math.floor(collectOwnedCount()/total*100)}
-function collectCompNeed(pct){return Math.ceil(collectPermanentItems().length*pct/100)}
-function collectClaimComp(pct){
- const m=COLLECT_COMP.find(x=>x.pct===pct);
- if(!m||state.compClaimed.includes(pct)||collectOwnedCount()<collectCompNeed(pct))return false;
- state.compClaimed.push(pct);state.coins=(state.coins||0)+m.coins;
- if(m.spark)state.sparkShards=(state.sparkShards||0)+m.spark;
- save();playSfx('jackpot');
- if(typeof showStackedToast==='function')showStackedToast('<span>🏆</span><b>図鑑コンプ報酬 '+pct+'%</b><strong>+'+m.coins+' コイン'+(m.spark?'・✨きらめき +'+m.spark:'')+'</strong><i>✨</i>');
- render();return true}
 function collectIsFav(id){return state.favorites.includes(String(id))}
 function collectToggleFav(id){
  id=String(id);if(!state.owned[id])return false;
@@ -1154,24 +1143,20 @@ function collectRenderPanels(){
  const wrap=collectEnsurePanels();if(!wrap)return;
  state.favorites=state.favorites.filter(id=>state.owned[id]);
  const total=collectPermanentItems().length,owned=collectOwnedCount(),pct=collectCompPct();
- const compRows=COLLECT_COMP.map(m=>{
-  const need=collectCompNeed(m.pct),got=state.compClaimed.includes(m.pct),ready=owned>=need;
-  return '<div class="collect-comp-row '+(got?'claimed':ready?'ready':'')+'"><span><b>'+m.pct+'%</b><small>'+need+'種</small></span><strong>🪙 '+m.coins.toLocaleString()+(m.spark?'・✨'+m.spark:'')+'</strong><button type="button" data-comp-claim="'+m.pct+'" '+(got||!ready?'disabled':'')+'>'+(got?'受取済み':ready?'受け取る':'あと'+(need-owned)+'種')+'</button></div>'}).join('');
  const slots=Array.from({length:COLLECT_FAV_MAX},(_,i)=>{
   const id=state.favorites[i],it=id?items.find(x=>x.id===id):null;
   if(!it)return '<div class="collect-room-slot empty"><span>🛋️</span><small>空き枠</small></div>';
   return '<button type="button" class="collect-room-slot filled r-'+it.rarity+'" data-room-item="'+it.id+'" aria-label="'+esc(it.name)+'を拡大観察"><img loading="lazy" src="'+encodeURI(it.src)+'" alt=""><b>'+esc(it.name)+'</b><small class="collect-hearts">'+collectHearts(it.id)+'</small></button>'}).join('');
  wrap.innerHTML=
   '<section class="collect-panel collect-room"><div class="collect-panel-head"><h3>🛋️ お気に入り部屋</h3><small>カードの♡で登録・解除（最大'+COLLECT_FAV_MAX+'枚）</small></div><div class="collect-room-wall">'+slots+'</div></section>'+
-  '<section class="collect-panel collect-comp"><div class="collect-panel-head"><h3>🏆 図鑑コンプ報酬</h3><small>恒常'+total+'種中 '+owned+'種（'+pct+'%）</small></div><div class="collect-comp-bar"><i style="width:'+pct+'%"></i></div><div class="collect-comp-rows">'+compRows+'</div></section>';
- wrap.querySelectorAll('[data-comp-claim]').forEach(b=>b.onclick=()=>collectClaimComp(Number(b.dataset.compClaim)));
+  '<section class="collect-panel collect-comp"><div class="collect-panel-head"><h3>🏆 図鑑コンプ率</h3><small>恒常'+total+'種中 '+owned+'種（'+pct+'%）</small></div><div class="collect-comp-bar"><i style="width:'+pct+'%"></i></div></section>';
  wrap.querySelectorAll('[data-room-item]').forEach(b=>b.onclick=()=>openPantsInspection(b.dataset.roomItem));}
 /* 愛着度でステータス微増（Lvごとに+2%、最大+8%） */
 const collectOrigPantsStats=pantsStats;
 pantsStats=function(item){
  const s=collectOrigPantsStats(item),mul=collectAffectionBonus(item.id);
  return {hp:s.hp*mul,atk:s.atk*mul,def:s.def*mul}};
-/* 図鑑グリッドに♡ボタンと愛着ハートを追加し、部屋・コンプ報酬も再描画 */
+/* 図鑑グリッドに♡ボタンと愛着ハートを追加し、部屋・コンプ率も再描画 */
 const collectOrigRenderGrid=renderGrid;
 renderGrid=function(){
  collectOrigRenderGrid();

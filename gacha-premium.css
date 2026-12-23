@@ -451,15 +451,6 @@ footer button{border-radius:999px;border:1px solid #ecd9f0;background:#ffffffc9;
 .collect-hearts{color:#ff5f9e;letter-spacing:1px;font-size:.72rem}
 .collect-comp-bar{height:12px;border-radius:999px;background:rgba(170,120,190,.18);overflow:hidden;margin-bottom:12px}
 .collect-comp-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#ff9ecb,#c39bff,#7fd8ff);transition:width .5s ease}
-.collect-comp-rows{display:grid;gap:8px}
-.collect-comp-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:14px;background:rgba(255,255,255,.6)}
-.collect-comp-row span{display:flex;flex-direction:column;min-width:52px}
-.collect-comp-row span small{opacity:.65;font-size:.7rem}
-.collect-comp-row strong{flex:1;min-width:0;font-size:.9rem}
-.collect-comp-row button{border:0;border-radius:999px;padding:8px 14px;font:inherit;font-weight:700;background:linear-gradient(135deg,#ff8fc0,#b18cff);color:#fff;cursor:pointer;box-shadow:0 4px 12px rgba(190,110,200,.35)}
-.collect-comp-row button:disabled{background:rgba(170,150,180,.35);box-shadow:none;cursor:default}
-.collect-comp-row.ready{outline:2px solid rgba(255,180,90,.7)}
-.collect-comp-row.claimed{opacity:.62}
 #collection-grid .item-card{position:relative}
 .collect-fav-btn{position:absolute;top:6px;right:6px;z-index:3;width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.9);background:rgba(255,255,255,.85);color:#c9a3bb;font-size:1.05rem;line-height:1;cursor:pointer;box-shadow:0 3px 8px rgba(150,90,140,.25)}
 .collect-fav-btn.active{color:#ff4f92;background:#ffe3f0}
