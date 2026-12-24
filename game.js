@@ -1569,8 +1569,8 @@ renderGrid();
   if(window.PANTS_EVOLUTION||evoLoading)return;
   evoLoading=true;
   const isData=items.length&&String(items[0]._evoBaseSrc||items[0].src||'').startsWith('data:');
-  const files=isData?['evolution-data-1.js?v=evo3','evolution-data-2.js?v=evo3','evolution-data-3.js?v=evo3']
-                    :['evolution-data.js?v=evo3'];
+  const files=isData?['evolution-data-1.js?v=evo4','evolution-data-2.js?v=evo4','evolution-data-3.js?v=evo4','evolution-data-4.js?v=evo4','evolution-data-5.js?v=evo4']
+                    :['evolution-data.js?v=evo4'];
   const loadNext=i=>{
    if(i>=files.length){
     /* 進化後の姿が表示に反映されるよう、関係する描画をやり直す */
