@@ -510,3 +510,10 @@ body.perf-boot .app-shell{visibility:hidden}
 body.perf-boot .app-shell *{animation-play-state:paused!important}
 .lineup-items>span,.roster-pants,.quest-fighter-card,.candidate-card{content-visibility:auto;contain-intrinsic-size:auto 120px}
 .perf-offscreen,.perf-offscreen *{animation-play-state:paused!important}
+
+/* 名前下アクション 2026-12-24 */
+.inspection-name-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;max-width:100%}
+.inspection-name-actions .evo-inspection-btn{max-width:100%;white-space:normal;line-height:1.25}
+.inspection-training-btn{background:linear-gradient(120deg,#eafff1,#d9f7ff);color:#14684a}
+.roster-pants.train-jump-highlight{outline:3px solid #ffb3d9;outline-offset:2px;box-shadow:0 0 0 6px rgba(255,179,217,.35)}
+.evo-inspection-extra{margin-top:16px}

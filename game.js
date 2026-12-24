@@ -1457,18 +1457,39 @@ function evoSyncInspection(){
  const it=items.find(x=>x.id===evoInspectionId);
  if(!it)return;
  let box=modal.querySelector('.evo-inspection-extra');
- if(!box){
-  box=document.createElement('div');box.className='evo-inspection-extra';
-  const anchor=modal.querySelector('.collect-inspection-extra')||modal.querySelector('#inspection-count');
-  if(anchor)anchor.after(box);else modal.querySelector('.inspection-card')?.appendChild(box)}
+ if(!box){box=document.createElement('div');box.className='evo-inspection-extra'}
+ /* 姿切替・育成ボタンはパンツの名前のすぐ下に配置（2026-12-24 とうま依頼） */
+ const nameAnchor=modal.querySelector('#inspection-name');
+ if(nameAnchor)nameAnchor.after(box);
+ else if(!box.parentNode)modal.querySelector('.inspection-card')?.appendChild(box)
  let action='';
  if(evoCanEvolve(it))action='<button type="button" class="evo-inspection-btn ready" data-evo-action="evolve">🌟 進化する！</button>';
  else if(evoIsEvolved(it.id)&&evoHasImage(it))action='<button type="button" class="evo-inspection-btn" data-evo-action="toggle">'+(evoForm(it)==='evo'?'↩ 進化前の姿に戻す':'🌟 進化後の姿にする')+'</button>';
- box.innerHTML='<div class="evo-inspection-status">'+esc(evoStatusText(it))+'</div>'+action;
+ const trainBtn=state.owned[it.id]?'<button type="button" class="evo-inspection-btn inspection-training-btn" data-inspection-training="'+it.id+'">🌱 育成画面へ</button>':'';
+ box.innerHTML='<div class="inspection-name-actions">'+action+trainBtn+'</div><div class="evo-inspection-status">'+esc(evoStatusText(it))+'</div>';
  const nameEl=document.getElementById('inspection-name');
  if(nameEl)nameEl.textContent=it.name+(evoIsEvolved(it.id)?' 🌟':'');
  evoLoadInspectionHd(it)}
+function evoGoTraining(id){
+ const it=items.find(x=>x.id===String(id));
+ if(!it||!state.owned[it.id])return;
+ document.getElementById('pants-inspection')?.classList.add('hidden');
+ state.questFighter=String(id);save();
+ if(window.showPantsMode)window.showPantsMode('training');
+ if(typeof renderFighterChoices==='function')renderFighterChoices();
+ const sel=document.getElementById('fighter-select');
+ if(sel)sel.value=String(id);
+ if(typeof renderFighterProfile==='function')renderFighterProfile();
+ if(typeof renderTrainingRoster==='function')renderTrainingRoster();
+ if(typeof playSfx==='function')playSfx('sort');
+ setTimeout(()=>{
+  const card=document.querySelector('[data-train-id="'+String(id)+'"]');
+  if(card){card.scrollIntoView({behavior:'smooth',block:'center'});
+   card.classList.add('train-jump-highlight');
+   setTimeout(()=>card.classList.remove('train-jump-highlight'),1800)}},120)}
 document.addEventListener('click',e=>{
+ const tb=e.target instanceof Element?e.target.closest('[data-inspection-training]'):null;
+ if(tb){e.preventDefault();e.stopPropagation();evoGoTraining(tb.dataset.inspectionTraining);return}
  const b=e.target instanceof Element?e.target.closest('[data-evo-action]'):null;
  if(!b||!evoInspectionId)return;
  e.preventDefault();e.stopPropagation();
