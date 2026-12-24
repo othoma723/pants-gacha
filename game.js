@@ -1601,8 +1601,8 @@ renderGrid();
   if(window.PANTS_EVOLUTION||evoLoading)return;
   evoLoading=true;
   const isData=items.length&&String(items[0]._evoBaseSrc||items[0].src||'').startsWith('data:');
-  const files=isData?['evolution-data-1.js?v=evo7','evolution-data-2.js?v=evo7','evolution-data-3.js?v=evo7','evolution-data-4.js?v=evo7','evolution-data-5.js?v=evo7','evolution-data-6.js?v=evo7']
-                    :['evolution-data.js?v=evo7'];
+  const files=isData?['evolution-data-1.js?v=evo8','evolution-data-2.js?v=evo8','evolution-data-3.js?v=evo8','evolution-data-4.js?v=evo8','evolution-data-5.js?v=evo8','evolution-data-6.js?v=evo8']
+                    :['evolution-data.js?v=evo8'];
   const loadNext=i=>{
    if(i>=files.length){
     /* 進化後の姿が表示に反映されるよう、関係する描画をやり直す */
@@ -1656,4 +1656,74 @@ renderGrid();
    .forEach(el=>io2.observe(el))}
  scheduleLineup();
  scheduleEvolution();
+})();
+
+/* データリセット3段階確認 2026-12-24 とうま依頼（cache confirm3）
+   全リセット入口（フッター#reset／トップバー#reset-top／設定#settings-reset）は
+   #reset.click() に集約されているため、ここで onclick を差し替えて3回確認させる。
+   この層は init() 実行後に評価され、定数は層内でのみ使う（TDZなし）。 */
+(function(){
+ const RESET_CONFIRM_STEPS=[
+  {kicker:'確認 1 / 3',title:'本当にデータをリセットしますか？',
+   body:'コイン、コレクション、ログイン・チャレンジ記録がすべて消えます。',
+   yes:'リセットする',no:'やめておく'},
+  {kicker:'確認 2 / 3',title:'本当にいいんですね？',
+   body:'進化・お気に入り・愛着度・ダンジョンの記録も全部消えて、元に戻せません。',
+   yes:'うん、本当にリセットする',no:'やっぱりやめる'},
+  {kicker:'最後の確認 3 / 3',title:'最後の確認です。本当にいいんですね？',
+   body:'これを押すと本当に全部消えます。取り消しはできません。',
+   yes:'全部消してリセットする',no:'消さない！戻る'}];
+ let step=0,lockTimer=null;
+ function closeDialog(){
+  step=0;clearTimeout(lockTimer);lockTimer=null;
+  document.getElementById('reset-confirm')?.remove()}
+ function executeReset(){
+  closeDialog();
+  state={coins:120,owned:{},millionCoinsGranted:true,
+   soundEnabled:state.soundEnabled!==false,lastSeenAt:Date.now()};
+  save();render();renderSoundToggle();
+  if(typeof showStackedToast==='function')
+   showStackedToast('<span>🧹</span><b>データをリセットしました</b><strong>新しい冒険のはじまり！</strong><i>🩲</i>')}
+ function showStep(n){
+  step=n;
+  const s=RESET_CONFIRM_STEPS[n-1];
+  let dlg=document.getElementById('reset-confirm');
+  if(!dlg){
+   dlg=document.createElement('div');dlg.id='reset-confirm';
+   dlg.className='reset-confirm';
+   dlg.innerHTML='<button type="button" class="reset-confirm-backdrop" aria-label="キャンセル"></button>'
+    +'<section class="reset-confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="reset-confirm-title">'
+    +'<div class="reset-confirm-icon">🧹</div>'
+    +'<div class="reset-confirm-kicker"></div>'
+    +'<h2 id="reset-confirm-title"></h2>'
+    +'<p class="reset-confirm-body"></p>'
+    +'<div class="reset-confirm-dots" aria-hidden="true"><i></i><i></i><i></i></div>'
+    +'<div class="reset-confirm-actions">'
+    +'<button type="button" class="reset-confirm-no"></button>'
+    +'<button type="button" class="reset-confirm-yes"></button>'
+    +'</div></section>';
+   document.body.append(dlg);
+   dlg.querySelector('.reset-confirm-backdrop').addEventListener('click',closeDialog);
+   dlg.querySelector('.reset-confirm-no').addEventListener('click',closeDialog);
+   dlg.querySelector('.reset-confirm-yes').addEventListener('click',()=>{
+    if(step>=3)executeReset();else showStep(step+1)});
+  }
+  dlg.querySelector('.reset-confirm-kicker').textContent=s.kicker;
+  dlg.querySelector('#reset-confirm-title').textContent=s.title;
+  dlg.querySelector('.reset-confirm-body').textContent=s.body;
+  dlg.querySelector('.reset-confirm-no').textContent='💖 '+s.no;
+  const yes=dlg.querySelector('.reset-confirm-yes');
+  yes.textContent=s.yes;
+  dlg.querySelectorAll('.reset-confirm-dots i').forEach((d,i)=>
+   d.classList.toggle('on',i<n));
+  /* 連打・誤タップ防止: 表示直後は肯定ボタンを無効化 */
+  yes.disabled=true;yes.classList.add('locked');
+  clearTimeout(lockTimer);
+  lockTimer=setTimeout(()=>{yes.disabled=false;yes.classList.remove('locked')},650);
+  if(typeof playSfx==='function')playSfx('miss');
+ }
+ document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&document.getElementById('reset-confirm'))closeDialog()});
+ const resetBtn=document.getElementById('reset');
+ if(resetBtn)resetBtn.onclick=()=>showStep(1);
 })();
