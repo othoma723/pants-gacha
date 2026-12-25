@@ -610,3 +610,12 @@ body.perf-boot .app-shell *{animation-play-state:paused!important}
 .town-photo-actions button:last-child{background:#efe6f4;color:#714674}
 .town-style-title{margin:14px 2px 8px;color:#714674;font-size:15px}
 .town-card.selected{outline:3px solid #f278bd;outline-offset:-3px}
+
+/* タウン第3弾 (cache town5): くらしパネル */
+.town-life-btn{display:inline-block;margin:6px 2px 12px;padding:11px 18px;border:0;border-radius:999px;background:linear-gradient(130deg,#f278bd,#a97ce0);color:#fff;font:inherit;font-weight:800;font-size:14px;cursor:pointer;box-shadow:0 6px 16px #c76bb855}
+.town-life-btn:disabled{background:#e8dff0;color:#a08bb0;box-shadow:none;cursor:default}
+.town-life-btn.small{margin:0;padding:8px 14px;font-size:13px;white-space:nowrap}
+.town-life-list{display:flex;flex-direction:column;gap:8px;margin-bottom:6px}
+.town-life-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:14px;background:#ffffffd9;border:1px solid #f0d9ec;color:#6b4a72;font-weight:700;font-size:14px}
+.town-life-row small{color:#a07aa8;font-weight:600}
+@media(max-width:480px){.town-tabs button{font-size:11.5px;padding:9px 2px}}

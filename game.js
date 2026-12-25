@@ -1728,7 +1728,7 @@ renderGrid();
  if(resetBtn)resetBtn.onclick=()=>showStep(1);
 })();
 
-/* ===== パンツの街・タウン機能 第2弾 (cache town4) =====
+/* ===== パンツの街・タウン機能 第3弾＋外エリア作り込み (cache town5) =====
    クォータービュー箱庭。描画はThree.js (WebGL) の実3D。
    建物・装飾はBlenderモデルをGLB化し town-models.js にbase64埋め込み、
    Three.js本体 (town-three.js / town-gltf.js) と合わせてタウン初回表示時に遅延読み込み。
@@ -1736,7 +1736,7 @@ renderGrid();
    このレイヤーの定数はレイヤー内でのみ使う（init()は既に実行済みのためTDZ問題なし）。 */
 (function(){
 'use strict';
-const TOWN_CACHE='town4';
+const TOWN_CACHE='town5';
 const TOWN_CATALOG={
  house:   {name:'パンツハウス',icon:'🏠',kind:'building',size:2,cost:300, buildSec:120,rank:1,desc:'住民枠+3'},
  laundry: {name:'洗濯屋',      icon:'🧺',kind:'building',size:2,cost:500, buildSec:180,rank:1,desc:'放置収入+1/時（Lvごとに）'},
@@ -1863,6 +1863,13 @@ function townState(){
  if(!t.style||typeof t.style!=='object')t.style={ground:'grass',road:'stone',fence:'natural',owned:[]};
  if(!Array.isArray(t.style.owned))t.style.owned=[];
  if(!t.parkEvent||typeof t.parkEvent!=='object')t.parkEvent={day:'',count:0,nextAt:0};
+ if(!t.bonds||typeof t.bonds!=='object')t.bonds={};
+ if(!t.jobs||typeof t.jobs!=='object')t.jobs={};
+ if(!t.jobBank||typeof t.jobBank!=='object')t.jobBank={coins:0,shards:0,lastAt:Date.now()};
+ if(!Array.isArray(t.quests))t.quests=[];
+ if(!t.district||typeof t.district!=='object')t.district={unlocked:[],active:'main'};
+ if(!Array.isArray(t.district.unlocked))t.district.unlocked=[];
+ if(!t.eventClaim||typeof t.eventClaim!=='object')t.eventClaim={};
  townSave();
  return t;
 }
@@ -1899,6 +1906,9 @@ function townMoodTick(dt){
   if(nearNice)rate+=4;
   else if(nearDecor)rate+=2;
   if(season)rate+=0.8;
+  const wth=townWeather();
+  if(wth==='sunny')rate+=0.7;else if(wth==='rain')rate-=0.8;else if(wth==='snow')rate+=0.3;
+  if(townDistrict().id==='forest')rate+=0.6;
   if(w.sleeping)rate+=2;
   else if(phase==='night')rate-=2;
   const cur=townMoodOf(w.id);
@@ -2009,7 +2019,8 @@ function townBuildUi(){
  +'<button type="button" data-town-tab="decor">🌳 装飾</button>'
  +'<button type="button" data-town-tab="road">🛤️ 道</button>'
  +'<button type="button" data-town-tab="residents">🩲 住民</button>'
- +'<button type="button" data-town-tab="style">🎨 模様替え</button></div>'
+ +'<button type="button" data-town-tab="style">🎨 模様替え</button>'
+ +'<button type="button" data-town-tab="life">💗 くらし</button></div>'
  +'<div class="town-panel" id="town-panel"></div>'
  +'<p class="town-help">ドラッグで移動・ピンチでズーム・2本指をひねると視点回転。住民や建物をタップすると反応するよ。夜は街灯と窓が光って、住民はおうちに帰るよ🌙</p>';
  townCanvas=document.getElementById('town-canvas');
@@ -2037,18 +2048,21 @@ function townRenderHud(){
   +'<span>住民 <b>'+t.residents.length+'</b> / '+townResidentCap()+'</span>'
   +'<span>'+(townDayPhase()==='night'?'🌙 夜':townDayPhase()==='sunset'?'🌇 夕方':'☀️ 昼')+'</span>'
   +'<span>'+townMoodFace(townAvgMood())+' 街の機嫌 <b>'+Math.round(townAvgMood())+'</b></span>'
-  +(townCurrentSeason()?'<span>'+townCurrentSeason().icon+' '+townCurrentSeason().name+'</span>':'');
+  +'<span>'+TOWN_WEATHERS[townWeather()].icon+' '+TOWN_WEATHERS[townWeather()].name+'</span>'
+  +(townCurrentEvent()?'<span>'+townCurrentEvent().icon+' '+townCurrentEvent().name+'</span>':'')
+  +'<span>'+townDistrict().icon+' '+townDistrict().name+'</span>';
 }
 function townRenderPanel(){
  document.querySelectorAll('[data-town-tab]').forEach(b=>b.classList.toggle('active',b.dataset.townTab===townTab));
  if(townTab==='residents')townRenderResidents();
  else if(townTab==='road')townRenderRoadPanel();
  else if(townTab==='style')townRenderStylePanel();
+ else if(townTab==='life')townRenderLifePanel();
  else townRenderCatalog();
  townRenderHud();
 }
 function townRenderCatalog(){
- const panel=document.getElementById('town-panel');if(!panel||townTab==='residents'||townTab==='road'||townTab==='style')return;
+ const panel=document.getElementById('town-panel');if(!panel||townTab==='residents'||townTab==='road'||townTab==='style'||townTab==='life')return;
  const kind=townTab==='build'?'building':'decor';
  const t=townState();
  const season=townCurrentSeason();
@@ -2414,6 +2428,10 @@ function townParkEventTick(){
    const park=t.objects.find(o=>o.id===townParkEventActive.parkId);
    townParkEventActive=null;
    for(const id of t.residents)townAddMood(id,8);
+   let bondBonus=false;
+   for(let i=0;i<t.residents.length;i++)for(let j=i+1;j<t.residents.length;j++)
+    if(townBondOf(t.residents[i],t.residents[j])>=30)bondBonus=true;
+   if(bondBonus)for(const id of t.residents)townAddMood(id,4);
    townSave();townRenderHud();
    if(park){
     const n=2+Math.floor(Math.random()*3);
@@ -2527,6 +2545,38 @@ function townPickTarget(w){
   }
  }
  const free=townFreeTiles();if(!free.length)return;
+ if(phase!=='night'){
+  const jobObj=t.objects.find(o=>o.id===t.jobs[w.id]&&townIsReady(o));
+  if(jobObj&&Math.random()<0.5){
+   const near=free.filter(([x,y])=>Math.abs(x-jobObj.x)<=2&&Math.abs(y-jobObj.y)<=2);
+   if(near.length){
+    const [tx,ty]=near[Math.floor(Math.random()*near.length)];
+    const path=townFindPath(Math.floor(w.gx),Math.floor(w.gy),tx,ty);
+    if(path){w.path=path;return}
+   }
+  }
+  const friendId=townBestFriend(w.id);
+  const friend=friendId&&townResidents.find(r=>r.id===friendId);
+  if(friend&&Math.random()<0.38){
+   const near=free.filter(([x,y])=>Math.hypot(x+0.5-friend.gx,y+0.5-friend.gy)<=1.8);
+   if(near.length){
+    const [tx,ty]=near[Math.floor(Math.random()*near.length)];
+    const path=townFindPath(Math.floor(w.gx),Math.floor(w.gy),tx,ty);
+    if(path){w.path=path;return}
+   }
+  }
+  if(townWeather()==='rain'){
+   const roofs=t.objects.filter(o=>['cafe','house','shop','laundry'].includes(o.type)&&townIsReady(o));
+   if(roofs.length&&Math.random()<0.6){
+    const near=free.filter(([x,y])=>roofs.some(s=>Math.abs(x-s.x)<=2&&Math.abs(y-s.y)<=2));
+    if(near.length){
+     const [tx,ty]=near[Math.floor(Math.random()*near.length)];
+     const path=townFindPath(Math.floor(w.gx),Math.floor(w.gy),tx,ty);
+     if(path){w.path=path;return}
+    }
+   }
+  }
+ }
  let pool=free;
  if(phase==='night'){
   const houses=t.objects.filter(o=>o.type==='house');
@@ -2569,7 +2619,7 @@ function townUpdateWalkers(dt){
    const w=townResidents[Math.floor(Math.random()*townResidents.length)];
    const shard=Math.random()<0.22+parks*0.05+Math.max(0,avgMood-50)/500;
    const moodBonus=avgMood>=75?10:avgMood>=60?5:0;
-   townDrops.push({gx:w.gx,gy:w.gy,kind:shard?'shard':'coin',amount:shard?2:10+Math.floor(Math.random()*21)+parks*5+moodBonus,born:Date.now()});
+   townDrops.push({gx:w.gx,gy:w.gy,kind:shard?'shard':'coin',amount:shard?2:10+Math.floor(Math.random()*21)+parks*5+moodBonus+(townDistrict().id==='seaside'?5:0),born:Date.now()});
   }
  }
  townDrops=townDrops.filter(d=>Date.now()-d.born<90000);
@@ -2678,6 +2728,7 @@ function townDraw2D(now,dt){
  ctx.save();
  ctx.translate(townCam.x,townCam.y);ctx.scale(townCam.zoom,townCam.zoom);
  const t=townState(),roads=new Set(t.roads);
+ townDrawOuter2D(ctx,land,phase,now);
  /* 地面 */
  for(let x=0;x<land;x++)for(let y=0;y<land;y++){
   const [cx,cy]=townIso(x+0.5,y+0.5);
@@ -2860,6 +2911,10 @@ function townDrawResident(ctx,w,now){
  ctx.restore();
  ctx.beginPath();ctx.arc(cx,iy,r,0,6.29);
  ctx.strokeStyle='rgba(255,255,255,0.95)';ctx.lineWidth=2.5;ctx.stroke();
+ if(townWeather()==='rain'&&!w.sleeping){
+  ctx.font='19px sans-serif';ctx.textAlign='center';
+  ctx.fillText('☂️',cx+13,iy-20);
+ }
  if(townMoodOf(w.id)>=85&&!w.sleeping){
   ctx.font='13px sans-serif';ctx.textAlign='center';
   ctx.fillText('💖',cx+18,iy-16+Math.sin(now/400+w.phase)*2);
@@ -2933,7 +2988,7 @@ function townInit3D(){
  renderer.outputEncoding=THREE.sRGBEncoding;
  const scene=new THREE.Scene();
  scene.background=new THREE.Color(0x8fd4ff);
- scene.fog=new THREE.Fog(0xcfeaff,34,72);
+ scene.fog=new THREE.Fog(0xcfeaff,46,98);
  const camera=new THREE.OrthographicCamera(-1,1,1,-1,0.1,120);
  const hemi=new THREE.HemisphereLight(0xeaf6ff,0x8fbf8a,0.55);
  scene.add(hemi);
@@ -2942,20 +2997,7 @@ function townInit3D(){
  sun.shadow.mapSize.set(1024,1024);
  sun.shadow.bias=-0.0006;
  scene.add(sun);scene.add(sun.target);
- /* 周囲の地面と丘 */
- const surround=new THREE.Mesh(
-  new THREE.CircleGeometry(17.5,48),
-  new THREE.MeshLambertMaterial({color:0x7ccb84}));
- surround.rotation.x=-Math.PI/2;surround.position.y=-0.34;
- surround.receiveShadow=true;scene.add(surround);
- const hillMat=new THREE.MeshLambertMaterial({color:0x5fb56e});
- const hillMat2=new THREE.MeshLambertMaterial({color:0x4da35e});
- for(let i=0;i<14;i++){
-  const a=i/14*Math.PI*2+0.22,r=13.5+(i%3)*2.2;
-  const hill=new THREE.Mesh(new THREE.SphereGeometry(5+(i%4)*1.6,20,14),i%2?hillMat:hillMat2);
-  hill.position.set(Math.cos(a)*r,-2.6-(i%3),Math.sin(a)*r);
-  hill.scale.y=0.52;scene.add(hill);
- }
+ /* マス目外の景色は townBuildScenery3D が手順生成する */
  /* 星 */
  const starGeo=new THREE.BufferGeometry();
  const starPos=[];
@@ -2969,10 +3011,10 @@ function townInit3D(){
  /* 雲（ビルボード） */
  const cloudTex=townMakeCloudTexture();
  const clouds=[];
- for(let i=0;i<6;i++){
+ for(let i=0;i<9;i++){
   const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:cloudTex,transparent:true,opacity:0.72,depthWrite:false}));
-  sp.scale.set(4.2+Math.random()*2.2,1.3+Math.random()*0.6,1);
-  sp.position.set(-15+Math.random()*30,8.5+Math.random()*3.5,-15+Math.random()*30);
+  sp.scale.set(3.1+Math.random()*1.6,0.95+Math.random()*0.45,1);
+  sp.position.set(-16+Math.random()*32,10+Math.random()*3.5,-16+Math.random()*32);
   scene.add(sp);clouds.push(sp);
  }
  /* 太陽・月 */
@@ -2986,7 +3028,7 @@ function townInit3D(){
  pGeo.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(90*3),3));
  const points=new THREE.Points(pGeo,new THREE.PointsMaterial({size:0.13,vertexColors:true,transparent:true,opacity:0.9,depthWrite:false}));
  scene.add(points);
- town3d={renderer,scene,camera,hemi,sun,stars,clouds,sunSprite,moonSprite,points,surround,
+ town3d={renderer,scene,camera,hemi,sun,stars,clouds,sunSprite,moonSprite,points,surround:null,scenery:null,sceneryKey:'',sceneryMats:[],sceneryAnim:{},weatherPoints:null,
   groundGroup:null,groundLand:0,tileMeshes:[],objMeshes:new Map(),ghostMesh:null,ghostKey:'',
   residentSprites:new Map(),dropSprites:new Map(),highlight:null,selHighlight:null,
   pointLights:[],phase:'',roadsKey:'',seasonGroup:null,seasonKey:''};
@@ -3075,7 +3117,7 @@ function townSyncGroundColors(){
   const isRoad=roads.has(gx+','+gy);
   m.material.color.setHex((isRoad?rDef:gDef)[phase][(gx+gy)%2?0:1]);
  }
- if(T.surround)T.surround.material.color.setHex(gDef.surround[phase]);
+ if(T.sceneryKey&&!T.sceneryKey.endsWith('|'+gDef.id))T.sceneryKey='';
 }
 /* 建物Lv差分: Lv2=旗、Lv3=ガーランドライト、Lv4=金の縁取り+旗追加、Lv5=星の冠+光 */
 function townAddLvDecor(mesh,o){
@@ -3300,7 +3342,7 @@ function townSyncResidents3D(now){
 }
 function townSyncLights3D(){
  const T=town3d,phase=townDayPhase(),t=townState();
- const key=phase+'|'+t.objects.map(o=>o.id+o.type+(townIsReady(o)?1:0)+'lv'+(o.lv||1)).join(',');
+ const key=phase+'|'+townWeather()+'|'+townDistrict().id+'|'+(townCurrentSeason()?townCurrentSeason().id:'')+'|'+t.objects.map(o=>o.id+o.type+(townIsReady(o)?1:0)+'lv'+(o.lv||1)).join(',');
  if(key===T.phase)return;
  T.phase=key;
  if(phase==='day'){
@@ -3319,6 +3361,14 @@ function townSyncLights3D(){
   T.stars.visible=true;T.sunSprite.visible=false;T.moonSprite.visible=true;
   T.roadsKey='';
  }
+ townApplySceneryTint(phase);
+ const wth=townWeather();
+ if(wth==='cloudy'||wth==='rain'||wth==='snow'){
+  T.sun.intensity*=wth==='cloudy'?0.72:0.55;
+  T.hemi.intensity*=0.92;
+  if(phase==='day'){T.scene.background.setHex(wth==='snow'?0xcfe0f2:0xa8c4dc);T.scene.fog.color.setHex(0xd4e2ee)}
+ }
+ for(const cloud of T.clouds)cloud.material.opacity=wth==='sunny'?0.72:0.94;
  /* 夜の灯り: 街灯と建物の窓 */
  for(const l of T.pointLights)T.scene.remove(l);
  T.pointLights=[];
@@ -3430,10 +3480,11 @@ function townDraw3D(now,dt){
  townSyncSeason3D(now);
  townSyncResidents3D(now);
  townSyncLights3D();
+ townSyncScenery3D(now,dt);
  /* 雲を流す */
  for(const cloud of T.clouds){
-  cloud.position.x+=dt*0.35;
-  if(cloud.position.x>17)cloud.position.x=-17;
+  cloud.position.x+=dt*(townWeather()==='rain'?0.8:0.35);
+  if(cloud.position.x>20)cloud.position.x=-20;
  }
  /* 粒子 */
  if(townParticles.length<26&&Math.random()<0.25)townParticles.push(townMakeParticle(false));
@@ -3488,6 +3539,14 @@ function townDrawOverlay3D(now){
    const pt=townProject3D(w.gx,w.gy,1.0);
    if(pt){ctx.font='14px sans-serif';ctx.textAlign='center';
     ctx.fillText('💖',pt[0]+20,pt[1]-8+Math.sin(now/400+w.phase)*2)}
+  }
+ }
+ if(townWeather()==='rain'){
+  ctx.font='19px sans-serif';ctx.textAlign='center';
+  for(const w of townResidents){
+   if(w.sleeping)continue;
+   const pt=townProject3D(w.gx,w.gy,1.02);
+   if(pt)ctx.fillText('☂️',pt[0]+13,pt[1]-8);
   }
  }
  if(townBubble&&Date.now()<townBubble.until){
@@ -3724,6 +3783,687 @@ function townTap(px,py){
  townSelectObject(hit?hit.id:null);
  if(hit&&typeof playSfx==='function')playSfx('tap');
 }
+
+/* ===== 第3弾: 関係性・お仕事・クエスト・天気・年間行事・地区 ===== */
+let townWeatherOverride=null;
+let townChatTimer=28,townPendingBubble=null,townLifeSaveAcc=0;
+const TOWN_WEATHERS={
+ sunny:{name:'晴れ',icon:'☀️'},cloudy:{name:'曇り',icon:'☁️'},
+ rain:{name:'雨',icon:'🌧️'},snow:{name:'雪',icon:'❄️'}};
+function townWeather(){
+ if(townWeatherOverride)return townWeatherOverride;
+ const now=new Date();
+ const parts=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Tokyo',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',hourCycle:'h23'}).formatToParts(now);
+ const get=k=>Number(parts.find(p=>p.type===k).value);
+ const seed=get('year')*372+get('month')*31+get('day')+Math.floor(get('hour')/6)*7;
+ let h=Math.sin(seed*127.1)*43758.5453;h=h-Math.floor(h);
+ const winter=[12,1,2].includes(get('month'));
+ if(h<0.52)return 'sunny';
+ if(h<0.74)return 'cloudy';
+ if(h<0.9)return winter?'snow':'rain';
+ return winter?'rain':'sunny';
+}
+const TOWN_EVENTS=[
+ {id:'newyear',name:'初詣',icon:'⛩️',from:[1,1],to:[1,7],reward:300,shards:5,desc:'門松と初詣で新年のごあいさつ'},
+ {id:'valentine',name:'バレンタイン',icon:'💝',from:[2,10],to:[2,14],reward:250,shards:5,desc:'甘い香りが街に漂うよ'},
+ {id:'hinamatsuri',name:'ひな祭り',icon:'🎎',from:[3,1],to:[3,3],reward:250,shards:5,desc:'桃の花でお祝いしよう'},
+ {id:'hanami',name:'お花見',icon:'🌸',from:[3,20],to:[4,10],reward:300,shards:6,desc:'桜の下でピクニック'},
+ {id:'tanabata',name:'七夕',icon:'🎋',from:[7,1],to:[7,7],reward:300,shards:6,desc:'短冊に願いを書こう'},
+ {id:'natsumatsuri',name:'夏祭り',icon:'🏮',from:[7,20],to:[8,20],reward:350,shards:6,desc:'提灯と屋台でにぎやか'},
+ {id:'halloween',name:'ハロウィン',icon:'🎃',from:[10,20],to:[10,31],reward:300,shards:6,desc:'かぼちゃランタンの夜'},
+ {id:'xmas',name:'クリスマス＆年末年始',icon:'🎄',from:[12,22],to:[1,4],reward:400,shards:8,desc:'イルミネーションと門松の季節'}];
+function townCurrentEvent(){
+ const [m,d]=townDateJst(),v=m*100+d;
+ for(const e of TOWN_EVENTS){
+  const f=e.from[0]*100+e.from[1],t=e.to[0]*100+e.to[1];
+  if(f<=t?(v>=f&&v<=t):(v>=f||v<=t))return e;
+ }
+ return null;
+}
+function townEventClaimKey(e){
+ const y=Number(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Tokyo',year:'numeric'}).format(new Date()));
+ return y+'-'+e.id;
+}
+const TOWN_DISTRICTS=[
+ {id:'main',name:'はじまり地区',icon:'🏘️',rank:1,cost:0,desc:'いつもの街。ボーナスなし'},
+ {id:'seaside',name:'海辺地区',icon:'🏖️',rank:3,cost:2500,desc:'海と砂浜と灯台。落とし物コイン+5'},
+ {id:'forest',name:'森地区',icon:'🌲',rank:4,cost:4000,desc:'深い森と蛍。住民の機嫌が上がりやすい'}];
+function townDistrict(){
+ const t=townState();
+ return TOWN_DISTRICTS.find(d=>d.id===(t.district&&t.district.active))||TOWN_DISTRICTS[0];
+}
+function townBondKey(a,b){return [String(a),String(b)].sort().join('|')}
+function townBondOf(a,b){
+ const v=Number(townState().bonds[townBondKey(a,b)]);
+ return Number.isFinite(v)?Math.max(0,Math.min(100,v)):0;
+}
+function townBondLabel(v){return v>=70?'💖 大親友':v>=45?'💗 仲良し':v>=25?'💛 友達':v>=10?'🙂 知り合い':'—'}
+function townBestFriend(id){
+ let best=null,bv=0;
+ for(const other of townState().residents){
+  if(String(other)===String(id))continue;
+  const v=townBondOf(id,other);
+  if(v>bv){bv=v;best=String(other)}
+ }
+ return bv>=25?best:null;
+}
+const TOWN_CHAT_LINES=[
+ ['今日の洗濯物、よく乾きそうだね','うん、風が気持ちいい！'],
+ ['この街に住めてよかったなぁ','私も！また一緒にお散歩しよう'],
+ ['新しい建物、見た？','見た見た！すごいよね'],
+ ['おやつ交換しない？','いいよ、半分こしよう'],
+ ['公園でピクニックしたいな','今度みんなでやろう！'],
+ ['柄が今日も決まってるね','ありがとう、そっちも素敵だよ']];
+function townStartChat(a,b){
+ if(!a||!b)return false;
+ const pair=TOWN_CHAT_LINES[Math.floor(Math.random()*TOWN_CHAT_LINES.length)];
+ townBubble={residentId:a.id,text:'💬 '+pair[0],until:Date.now()+2600};
+ townPendingBubble={residentId:b.id,text:'💬 '+pair[1],at:Date.now()+2700,until:Date.now()+5400};
+ a.wait=Math.max(a.wait,5.4);b.wait=Math.max(b.wait,5.4);
+ const t=townState(),k=townBondKey(a.id,b.id);
+ t.bonds[k]=Math.min(100,townBondOf(a.id,b.id)+3);
+ townAddMood(a.id,2);townAddMood(b.id,2);townSave();
+ return true;
+}
+const TOWN_JOB_TYPES={laundry:{name:'洗濯屋',coins:1.2,shards:0.004},cafe:{name:'カフェ',coins:1.0,shards:0.002},
+ shop:{name:'雑貨屋',coins:1.5,shards:0.008},park:{name:'公園',coins:0.6,shards:0.002},
+ plaza:{name:'広場',coins:0.8,shards:0.003},house:{name:'おうち手伝い',coins:0.4,shards:0}};
+function townWorkplaces(){
+ return townState().objects.filter(o=>townIsReady(o)&&TOWN_JOB_TYPES[o.type]);
+}
+function townJobAccrue(){
+ const t=townState(),now=Date.now();
+ const mins=Math.min(60*12,Math.max(0,(now-(t.jobBank.lastAt||now))/60000));
+ t.jobBank.lastAt=now;
+ if(mins<0.05)return;
+ for(const [rid,oid] of Object.entries(t.jobs)){
+  if(!t.residents.includes(String(rid)))continue;
+  const o=t.objects.find(x=>x.id===oid);
+  if(!o||!townIsReady(o)||!TOWN_JOB_TYPES[o.type])continue;
+  const rate=TOWN_JOB_TYPES[o.type],lv=o.lv||1;
+  t.jobBank.coins=Math.min(400,(t.jobBank.coins||0)+rate.coins*lv*mins);
+  t.jobBank.shards=Math.min(12,(t.jobBank.shards||0)+rate.shards*lv*mins);
+ }
+ townSave();
+}
+function townClaimJobs(){
+ townJobAccrue();
+ const t=townState();
+ const coins=Math.floor(t.jobBank.coins||0),shards=Math.floor(t.jobBank.shards||0);
+ if(coins<=0&&shards<=0)return {coins:0,shards:0};
+ state.coins=(Number(state.coins)||0)+coins;
+ state.sparkShards=(Number(state.sparkShards)||0)+shards;
+ t.jobBank.coins-=coins;t.jobBank.shards-=shards;
+ townSave();save();render();
+ if(typeof showStackedToast==='function')showStackedToast('<span>💼</span><b>お仕事の報酬を受け取ったよ</b><strong>+'+coins+' コイン'+(shards?' ・ +'+shards+' 欠片':'')+'</strong><i>🏘️</i>');
+ if(typeof playSfx==='function')playSfx('coin');
+ return {coins,shards};
+}
+const TOWN_QUEST_DEFS=[
+ {id:'build',icon:'🏠',text:'建物を1つ建てよう',target:1,reward:150,base:t=>t.objects.filter(o=>TOWN_CATALOG[o.type]&&TOWN_CATALOG[o.type].kind==='building').length},
+ {id:'decor',icon:'🌳',text:'装飾を2つ置こう',target:2,reward:120,base:t=>t.objects.filter(o=>TOWN_CATALOG[o.type]&&TOWN_CATALOG[o.type].kind==='decor').length},
+ {id:'road',icon:'🛤️',text:'道を5マス敷こう',target:5,reward:100,base:t=>t.roads.length},
+ {id:'mood',icon:'😊',text:'街の平均機嫌を70以上にしよう',target:70,reward:180,base:()=>0,absolute:()=>Math.round(townAvgMood())},
+ {id:'residents',icon:'🩲',text:'住民を1体増やそう',target:1,reward:150,base:t=>t.residents.length},
+ {id:'points',icon:'🏘️',text:'発展ポイントを10増やそう',target:10,reward:160,base:()=>townPoints()}];
+function townQuestProgress(q){
+ const def=TOWN_QUEST_DEFS.find(d=>d.id===q.defId);if(!def)return 0;
+ if(def.absolute)return def.absolute();
+ return Math.max(0,def.base(townState())-(q.base||0));
+}
+function townEnsureQuests(){
+ const t=townState();
+ if(!Array.isArray(t.quests))t.quests=[];
+ let guard=0;
+ while(t.quests.length<3&&guard++<20){
+  const used=new Set(t.quests.map(q=>q.defId));
+  const pool=TOWN_QUEST_DEFS.filter(d=>!used.has(d.id));
+  if(!pool.length)break;
+  const def=pool[Math.floor(Math.random()*pool.length)];
+  t.quests.push({id:'q'+Date.now()+'-'+Math.floor(Math.random()*9999),defId:def.id,base:def.absolute?0:def.base(t)});
+ }
+ townSave();
+ return t.quests;
+}
+function townClaimQuest(id){
+ const t=townState(),i=t.quests.findIndex(q=>q.id===id);
+ if(i<0)return false;
+ const q=t.quests[i],def=TOWN_QUEST_DEFS.find(d=>d.id===q.defId);
+ if(!def||townQuestProgress(q)<def.target)return false;
+ t.quests.splice(i,1);
+ state.coins=(Number(state.coins)||0)+def.reward;
+ townEnsureQuests();townSave();save();render();
+ if(typeof showStackedToast==='function')showStackedToast('<span>'+def.icon+'</span><b>お願い達成！</b><strong>+'+def.reward+' コイン</strong><i>🎉</i>');
+ if(typeof playSfx==='function')playSfx('jackpot');
+ return true;
+}
+function townLifeTick(dt){
+ const t=townState();
+ /* 掛け合いの2人目 */
+ if(townPendingBubble&&Date.now()>=townPendingBubble.at){
+  townBubble={residentId:townPendingBubble.residentId,text:townPendingBubble.text,until:townPendingBubble.until};
+  townPendingBubble=null;
+ }
+ /* 近くにいる住民同士の仲良し度 */
+ for(let i=0;i<townResidents.length;i++)for(let j=i+1;j<townResidents.length;j++){
+  const a=townResidents[i],b=townResidents[j];
+  if(a.sleeping||b.sleeping)continue;
+  if(Math.hypot(a.gx-b.gx,a.gy-b.gy)<1.5){
+   const k=townBondKey(a.id,b.id);
+   t.bonds[k]=Math.min(100,townBondOf(a.id,b.id)+dt*0.22);
+  }
+ }
+ /* 会話イベント */
+ townChatTimer-=dt;
+ if(townChatTimer<=0){
+  townChatTimer=40+Math.random()*45;
+  const pairs=[];
+  for(let i=0;i<townResidents.length;i++)for(let j=i+1;j<townResidents.length;j++){
+   const a=townResidents[i],b=townResidents[j];
+   if(!a.sleeping&&!b.sleeping&&Math.hypot(a.gx-b.gx,a.gy-b.gy)<2.4)pairs.push([a,b]);
+  }
+  if(pairs.length){
+   const [a,b]=pairs[Math.floor(Math.random()*pairs.length)];
+   townStartChat(a,b);
+  }else townChatTimer=12;
+ }
+ townLifeSaveAcc+=dt;
+ if(townLifeSaveAcc>25){townLifeSaveAcc=0;townJobAccrue();townSave()}
+}
+function townRenderLifePanel(){
+ const panel=document.getElementById('town-panel');if(!panel)return;
+ const t=townState();townEnsureQuests();townJobAccrue();
+ const w=TOWN_WEATHERS[townWeather()],ev=townCurrentEvent();
+ const evClaimed=ev&&t.eventClaim[townEventClaimKey(ev)];
+ let html='<h3 class="town-style-title">'+w.icon+' 今日の天気: '+w.name
+  +(ev?'　'+ev.icon+' '+ev.name+' 開催中':'')+'</h3>';
+ if(ev)html+='<p class="town-road-note">'+ev.desc+'。期間中に1回、限定報酬が受け取れるよ。</p>'
+  +'<button type="button" class="town-life-btn" id="town-event-claim" '+(evClaimed?'disabled':'')+'>'
+  +(evClaimed?'✅ 受け取り済み':ev.icon+' 限定報酬を受け取る（🪙'+ev.reward+' ・ 💎'+ev.shards+'）')+'</button>';
+ html+='<h3 class="town-style-title">📋 街のお願い</h3><div class="town-life-list">';
+ for(const q of t.quests){
+  const def=TOWN_QUEST_DEFS.find(d=>d.id===q.defId);if(!def)continue;
+  const prog=Math.min(def.target,townQuestProgress(q)),done=prog>=def.target;
+  html+='<div class="town-life-row"><span>'+def.icon+' '+def.text+'<small> '+prog+' / '+def.target+' ・ 報酬🪙'+def.reward+'</small></span>'
+   +'<button type="button" class="town-life-btn small" data-town-quest="'+q.id+'" '+(done?'':'disabled')+'>'+(done?'受け取る':'進行中')+'</button></div>';
+ }
+ html+='</div><h3 class="town-style-title">💼 お仕事（報酬は上限🪙400まで貯まるよ）</h3>'
+  +'<p class="town-road-note">貯まっている報酬: 🪙'+Math.floor(t.jobBank.coins||0)+' ・ 💎'+Math.floor(t.jobBank.shards||0)+'</p>'
+  +'<button type="button" class="town-life-btn" id="town-job-claim">💼 報酬を受け取る</button>'
+  +'<div class="town-life-list">';
+ const works=townWorkplaces();
+ for(const id of t.residents){
+  const it=items.find(x=>String(x.id)===String(id));
+  const oid=t.jobs[id],o=works.find(x=>x.id===oid);
+  html+='<div class="town-life-row"><span>🩲 '+esc(it?it.name:id)+'<small> '+(o?TOWN_JOB_TYPES[o.type].name+'でお仕事中':'お仕事なし')+'</small></span>'
+   +'<button type="button" class="town-life-btn small" data-town-job="'+id+'">配置を変える</button></div>';
+ }
+ if(!t.residents.length)html+='<p class="town-road-note">住民がいないよ。住民タブで住まわせてね。</p>';
+ if(!works.length)html+='<p class="town-road-note">働ける建物（洗濯屋・カフェ・雑貨屋・公園・広場・ハウス）がまだないよ。</p>';
+ html+='</div><h3 class="town-style-title">💗 住民の仲良し度</h3><div class="town-life-list">';
+ const bondRows=[];
+ for(let i=0;i<t.residents.length;i++)for(let j=i+1;j<t.residents.length;j++){
+  const a=t.residents[i],b=t.residents[j],v=townBondOf(a,b);
+  if(v>=5)bondRows.push([v,a,b]);
+ }
+ bondRows.sort((x,y)=>y[0]-x[0]);
+ for(const [v,a,b] of bondRows.slice(0,6)){
+  const na=(items.find(x=>String(x.id)===String(a))||{}).name||a;
+  const nb=(items.find(x=>String(x.id)===String(b))||{}).name||b;
+  html+='<div class="town-life-row"><span>'+esc(na)+' × '+esc(nb)+'</span><b>'+townBondLabel(v)+' '+Math.round(v)+'</b></div>';
+ }
+ if(!bondRows.length)html+='<p class="town-road-note">まだ仲良しペアはいないよ。近くで過ごすと少しずつ仲良くなるよ。</p>';
+ html+='</div><h3 class="town-style-title">🗺️ 地区</h3><div class="town-catalog">';
+ for(const d of TOWN_DISTRICTS){
+  const unlocked=d.cost===0||t.district.unlocked.includes(d.id);
+  const active=townDistrict().id===d.id;
+  const locked=t.rank<d.rank;
+  html+='<button type="button" class="town-card'+(active?' selected':'')+(locked?' locked':'')+'" data-town-district="'+d.id+'">'
+   +'<span class="town-card-icon">'+d.icon+'</span><b>'+d.name+'</b><small>'+d.desc+'</small>'
+   +'<span class="town-card-cost">'+(active?'使用中':locked?'🔒 ランク'+d.rank+'で解放':unlocked?'タップで移動':'🪙 '+d.cost+'で解放')+'</span></button>';
+ }
+ html+='</div>';
+ panel.innerHTML=html;
+ const evBtn=document.getElementById('town-event-claim');
+ if(evBtn)evBtn.addEventListener('click',()=>{
+  if(!ev||t.eventClaim[townEventClaimKey(ev)])return;
+  t.eventClaim[townEventClaimKey(ev)]=1;
+  state.coins=(Number(state.coins)||0)+ev.reward;
+  state.sparkShards=(Number(state.sparkShards)||0)+ev.shards;
+  for(const id of t.residents)townAddMood(id,5);
+  townSave();save();render();townRenderLifePanel();townRenderHud();
+  if(typeof playSfx==='function')playSfx('jackpot');
+ });
+ panel.querySelectorAll('[data-town-quest]').forEach(b=>b.addEventListener('click',()=>{
+  if(townClaimQuest(b.dataset.townQuest)){townRenderLifePanel();townRenderHud()}
+ }));
+ const jc=document.getElementById('town-job-claim');
+ if(jc)jc.addEventListener('click',()=>{townClaimJobs();townRenderLifePanel();townRenderHud()});
+ panel.querySelectorAll('[data-town-job]').forEach(b=>b.addEventListener('click',()=>{
+  const rid=b.dataset.townJob,ws=townWorkplaces();
+  const cur=ws.findIndex(o=>o.id===t.jobs[rid]);
+  const next=cur+1>=ws.length?null:ws[cur+1];
+  if(next)t.jobs[rid]=next.id;else delete t.jobs[rid];
+  townSave();townRenderLifePanel();
+  if(typeof playSfx==='function')playSfx('tap');
+ }));
+ panel.querySelectorAll('[data-town-district]').forEach(b=>b.addEventListener('click',()=>{
+  const d=TOWN_DISTRICTS.find(x=>x.id===b.dataset.townDistrict);if(!d)return;
+  if(t.rank<d.rank)return;
+  if(d.cost>0&&!t.district.unlocked.includes(d.id)){
+   if((Number(state.coins)||0)<d.cost){
+    if(typeof showStackedToast==='function')showStackedToast('<span>🪙</span><b>コインが足りないよ</b><strong>'+d.name+'は '+d.cost+' コイン</strong><i>🗺️</i>');
+    return;
+   }
+   state.coins-=d.cost;t.district.unlocked.push(d.id);
+  }
+  t.district.active=d.id;
+  if(town3d)town3d.sceneryKey='';
+  townSave();save();render();townRenderLifePanel();townRenderHud();
+  if(typeof playSfx==='function')playSfx('jackpot');
+ }));
+}
+
+
+/* ===== マス目外の景色（手順生成3D・容量増なし） =====
+   丘・川・池・橋・遠くの家並み・風車・灯台・山並み・木々・花畑・鳥・蛍。
+   土地拡張・地区・季節・地面スタイルで作り直し、昼夜で色調が変わる。 */
+function townSeedRand(seed){
+ let s=seed>>>0||1;
+ return ()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296};
+}
+function townSceneryKeyNow(){
+ const season=townCurrentSeason();
+ return [townLand(),townDistrict().id,season?season.id:'none',townStyleDef('ground').id].join('|');
+}
+function townApplySceneryTint(phase){
+ const T=town3d;if(!T||!T.sceneryMats)return;
+ for(const m of T.sceneryMats){
+  if(m.mat.color&&m[phase]!==undefined)m.mat.color.setHex(m[phase]);
+  if(m.mat.emissive&&m.emissive!==undefined){
+   m.mat.emissive.setHex(0xffc46b);
+   m.mat.emissiveIntensity=m.emissive*(phase==='night'?1:phase==='sunset'?0.45:0.05);
+  }
+ }
+}
+function townBuildScenery3D(){
+ const T=town3d,land=townLand(),half=land/2;
+ const district=townDistrict().id;
+ const season=townCurrentSeason(),seasonId=season?season.id:'none';
+ if(T.scenery){T.scene.remove(T.scenery)}
+ const g=new THREE.Group();T.scenery=g;T.sceneryMats=[];T.sceneryAnim={};
+ const rnd=townSeedRand(12345+land*77+(district==='seaside'?500:district==='forest'?900:0));
+ const reg=(day,sunset,night,opts)=>{
+  const m=new THREE.MeshLambertMaterial(Object.assign({color:day},opts||{}));
+  T.sceneryMats.push({mat:m,day,sunset,night,emissive:opts&&opts._emissive});
+  return m;
+ };
+ const meadow=reg(townStyleDef('ground').surround.day,0x8fc493,0x1d3d31);
+ const meadow2=reg(0x54b368,0x6da374,0x1a362b);
+ const hillM=reg(0x43a85c,0x5d8a62,0x1e4034);
+ const hillM2=reg(0x358f4e,0x4c7a56,0x18362c);
+ const mountM=reg(0x8fa8c8,0xa08bb8,0x2c3a5e);
+ const snowM=reg(0xffffff,0xf6dfe8,0x8fa4c8);
+ const waterM=reg(0x5ec8e8,0x7ab8d8,0x1d4a6e,{transparent:true,opacity:0.85});
+ const sandM=reg(0xf2ddae,0xe8c9a0,0x5e5139);
+ const trunkM=reg(0x8a5a3b,0x7a4f36,0x3a2a20);
+ const leafM=reg(seasonId==='sakura'?0xf2a0c0:0x2e8f4a,seasonId==='sakura'?0xe8a0b8:0x4a8a52,0x173d28);
+ const leafM2=reg(seasonId==='sakura'?0xf6c2d8:0x43a85c,0x5d9a5e,0x1b4630);
+ const pineM=reg(0x2e7d4f,0x35704a,0x123524);
+ const rockM=reg(0xb8bcc4,0xa8a0b0,0x4a5064);
+ const hedgeM=reg(0x247a40,0x2c6a42,0x143d26);
+ const hedgeM2=reg(0x2f9e57,0x357a4c,0x173d28);
+ const pathM=reg(0xe8d8b0,0xdec09a,0x5d5340);
+ const woodM=reg(0xa9744f,0x96684a,0x453222);
+ const whiteM=reg(0xfff8ee,0xf6e3d0,0x6a6a7e);
+ const redM=reg(0xe85d75,0xd85d70,0x5e2a3a);
+ const roofCols=[0xe88ca0,0x7ab8e8,0xf2c46b,0x9ad8a8,0xc49ae0];
+ const windowM=reg(0xbfe8f6,0xffd9a0,0xffc46b,{_emissive:1.1});
+ const lampM=reg(0xfff2c8,0xffd678,0xffe9a8,{_emissive:1.6});
+ const add=(mesh,x,y,z,parent)=>{mesh.position.set(x,y,z);(parent||g).add(mesh);return mesh};
+ /* 大地 */
+ const ground=add(new THREE.Mesh(new THREE.CircleGeometry(36,56),meadow),0,-0.38,0);
+ ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;T.surround=ground;
+ for(let i=0;i<16;i++){
+  const a=rnd()*Math.PI*2,r=half+2.5+rnd()*13;
+  const patch=add(new THREE.Mesh(new THREE.CircleGeometry(1.6+rnd()*2.6,20),i%2?meadow2:hillM),
+   Math.cos(a)*r,-0.36+ i*0.001,Math.sin(a)*r);
+  patch.rotation.x=-Math.PI/2;patch.scale.y=0.62+rnd()*0.3;
+ }
+ /* 土地の縁: 芝の段差＋生垣＋柵（南側に入口の切れ目） */
+ const apron=add(new THREE.Mesh(new THREE.BoxGeometry(land+1.7,0.2,land+1.7),meadow2),0,-0.3,0);
+ apron.receiveShadow=true;
+ const edge=half+0.78;
+ const hedgeGeo=new THREE.BoxGeometry(1,0.34,0.34);
+ const postGeo=new THREE.BoxGeometry(0.09,0.5,0.09);
+ for(let i=-Math.floor(edge);i<=Math.floor(edge);i++){
+  for(const [x,z,rot] of [[i,-edge,0],[i,edge,0],[-edge,i,1],[edge,i,1]]){
+   if(z===edge&&Math.abs(x)<1.1)continue; /* 入口 */
+   const h=add(new THREE.Mesh(hedgeGeo,(x+z)%2?hedgeM:hedgeM2),x,-0.02,z);
+   if(rot)h.rotation.y=Math.PI/2;
+   const p=add(new THREE.Mesh(postGeo,woodM),x+(rot?0:0.5),0.05,z+(rot?0.5:0));
+  }
+ }
+ /* 入口から南へ続く小道 */
+ for(let i=0;i<7;i++){
+  const stone=add(new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.46,0.07,10),pathM),
+   Math.sin(i*0.7)*0.22,-0.3,edge+0.7+i*0.85);
+  stone.scale.z=0.72;
+ }
+ /* 川（東側を蛇行）＋池（北西）＋橋 */
+ const riverX=half+3.4;
+ const riverPts=[];
+ for(let i=0;i<=34;i++){
+  const z=-15+i*0.9,x=riverX+Math.sin(i*0.36)*0.9;
+  riverPts.push([x,z]);
+  const seg=add(new THREE.Mesh(new THREE.CylinderGeometry(1.12,1.12,0.07,14),waterM),x,-0.33,z);
+ }
+ const pond=add(new THREE.Mesh(new THREE.CylinderGeometry(2.3,2.3,0.07,24),waterM),-half-3.6,-0.33,-half-2.6);
+ pond.scale.z=0.68;
+ const deck=add(new THREE.Mesh(new THREE.BoxGeometry(3.4,0.1,1.35),woodM),riverX,-0.08,1.4);
+ for(const dz of [-0.62,0.62]){
+  add(new THREE.Mesh(new THREE.BoxGeometry(3.4,0.07,0.07),woodM),riverX,0.28,1.4+dz);
+  for(let i=0;i<5;i++)add(new THREE.Mesh(new THREE.BoxGeometry(0.07,0.4,0.07),woodM),riverX-1.5+i*0.75,0.08,1.4+dz);
+ }
+ /* 丘と山並み */
+ for(let i=0;i<15;i++){
+  const a=i/15*Math.PI*2+0.2,r=17+(i%3)*3.2;
+  const hill=add(new THREE.Mesh(new THREE.SphereGeometry(4.6+(i%4)*1.5,18,12),i%2?hillM:hillM2),
+   Math.cos(a)*r,-2.4-(i%3)*0.7,Math.sin(a)*r);
+  hill.scale.y=0.5;
+  if(seasonId==='xmas'){
+   const cap=add(new THREE.Mesh(new THREE.SphereGeometry((4.6+(i%4)*1.5)*0.55,14,8),snowM),
+    Math.cos(a)*r,-2.4-(i%3)*0.7+(4.6+(i%4)*1.5)*0.42,Math.sin(a)*r);
+   cap.scale.y=0.32;
+  }
+ }
+ for(let i=0;i<8;i++){
+  const a=i/8*Math.PI*2+0.55,r=26+(i%2)*3,h=5.5+(i%3)*1.6;
+  const mt=add(new THREE.Mesh(new THREE.ConeGeometry(4.4,h,7),mountM),Math.cos(a)*r,h/2-0.6,Math.sin(a)*r);
+  const cap=add(new THREE.Mesh(new THREE.ConeGeometry(1.5,h*0.32,7),snowM),Math.cos(a)*r,h-0.6-h*0.16,Math.sin(a)*r);
+ }
+ /* 遠くの家並み（窓は夜に光る） */
+ for(let i=0;i<9;i++){
+  const a=0.35+i*0.68,r=half+4.6+(i%3)*2.2;
+  const x=Math.cos(a)*r,z=Math.sin(a)*r;
+  if(z>half+2&&Math.abs(x)<2.4)continue; /* 入口の道を塞がない */
+  const house=new THREE.Group();house.position.set(x,-0.3,z);house.rotation.y=-a+Math.PI/2+(rnd()-0.5)*0.5;
+  const w=1.3+rnd()*0.7,h=0.95+rnd()*0.5;
+  const body=new THREE.Mesh(new THREE.BoxGeometry(w,h,w*0.85),whiteM);body.position.y=h/2;house.add(body);
+  const roof=new THREE.Mesh(new THREE.ConeGeometry(w*0.82,0.62,4),
+   reg(roofCols[i%roofCols.length],roofCols[i%roofCols.length],0x3a3a52));
+  roof.position.y=h+0.3;roof.rotation.y=Math.PI/4;house.add(roof);
+  for(const dx of [-w*0.24,w*0.24]){
+   const win=new THREE.Mesh(new THREE.PlaneGeometry(0.2,0.26),windowM);
+   win.position.set(dx,h*0.52,w*0.43);house.add(win);
+  }
+  g.add(house);
+ }
+ /* 風車（北西） */
+ const windmill=new THREE.Group();windmill.position.set(-half-3.9,-0.3,-half-3.4);
+ const tower=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.85,2.9,10),whiteM);tower.position.y=1.45;windmill.add(tower);
+ const wroof=new THREE.Mesh(new THREE.ConeGeometry(0.85,0.8,10),redM);wroof.position.y=3.25;windmill.add(wroof);
+ const blades=new THREE.Group();blades.position.set(0.62,2.75,0.62);blades.rotation.y=Math.PI/4;
+ for(let i=0;i<4;i++){
+  const blade=new THREE.Mesh(new THREE.BoxGeometry(0.2,1.55,0.04),reg(0xfff2d8,0xf6dfc0,0x6a6a7e));
+  blade.position.y=0.78;
+  const holder=new THREE.Group();holder.rotation.z=i*Math.PI/2;holder.add(blade);blades.add(holder);
+ }
+ windmill.add(blades);g.add(windmill);T.sceneryAnim.blades=blades;
+ /* 灯台（南東・川の近く） */
+ const lighthouse=new THREE.Group();lighthouse.position.set(half+4.4,-0.3,half+2.8);
+ for(let i=0;i<4;i++){
+  const seg=new THREE.Mesh(new THREE.CylinderGeometry(0.42-i*0.045,0.47-i*0.045,0.72,12),i%2?whiteM:redM);
+  seg.position.y=0.36+i*0.72;lighthouse.add(seg);
+ }
+ const lampRoom=new THREE.Mesh(new THREE.SphereGeometry(0.3,12,10),lampM);lampRoom.position.y=3.1;lighthouse.add(lampRoom);
+ const lroof=new THREE.Mesh(new THREE.ConeGeometry(0.48,0.5,10),redM);lroof.position.y=3.55;lighthouse.add(lroof);
+ const beam=new THREE.Mesh(new THREE.ConeGeometry(1.15,6.5,14,1,true),
+  new THREE.MeshBasicMaterial({color:0xffe9a8,transparent:true,opacity:0.16,depthWrite:false,side:THREE.DoubleSide}));
+ beam.rotation.z=Math.PI/2;beam.position.x=3.4;
+ const beamHolder=new THREE.Group();beamHolder.position.y=3.1;beamHolder.add(beam);
+ lighthouse.add(beamHolder);g.add(lighthouse);
+ T.sceneryAnim.beam=beamHolder;T.sceneryAnim.beamMat=beam.material;
+ /* 木々・茂み・岩 */
+ const trunkGeo=new THREE.CylinderGeometry(0.09,0.13,0.62,7);
+ const canopyGeo=new THREE.SphereGeometry(0.62,12,9);
+ const pineGeo=new THREE.ConeGeometry(0.55,1.5,9);
+ const treeCount=district==='forest'?84:62;
+ for(let i=0;i<treeCount;i++){
+  const a=rnd()*Math.PI*2,r=half+1.5+rnd()*8.5;
+  const x=Math.cos(a)*r,z=Math.sin(a)*r;
+  if(x>riverX-1.6&&x<riverX+1.6)continue;
+  if(z>edge&&Math.abs(x)<1.5)continue;
+  if(Math.hypot(x+half+3.6,z+half+2.6)<2.6)continue;
+  const pine=district==='forest'||seasonId==='xmas'?rnd()<0.55:rnd()<0.22;
+  const s=0.8+rnd()*0.75;
+  const trunk=add(new THREE.Mesh(trunkGeo,trunkM),x,-0.05,z);trunk.scale.setScalar(s);
+  if(pine){
+   const c=add(new THREE.Mesh(pineGeo,pineM),x,0.75*s,z);c.scale.setScalar(s);
+   if(seasonId==='xmas'){
+    const cap=add(new THREE.Mesh(new THREE.ConeGeometry(0.3,0.55,9),snowM),x,1.32*s,z);cap.scale.setScalar(s);
+   }
+  }else{
+   const c1=add(new THREE.Mesh(canopyGeo,rnd()<0.5?leafM:leafM2),x,0.78*s,z);c1.scale.set(s,s*0.88,s);
+   const c2=add(new THREE.Mesh(canopyGeo,leafM2),x+0.34*s,0.58*s,z+0.18*s);c2.scale.setScalar(s*0.62);
+  }
+ }
+ for(let i=0;i<26;i++){
+  const a=rnd()*Math.PI*2,r=half+1.4+rnd()*9;
+  const x=Math.cos(a)*r,z=Math.sin(a)*r;
+  if(z>edge&&Math.abs(x)<1.4)continue;
+  if(i%3===0){
+   const rock=add(new THREE.Mesh(new THREE.DodecahedronGeometry(0.22+rnd()*0.2,0),rockM),x,-0.22,z);
+   rock.rotation.set(rnd()*3,rnd()*3,rnd()*3);
+  }else{
+   const bush=add(new THREE.Mesh(canopyGeo,leafM2),x,-0.12,z);
+   bush.scale.set(0.55+rnd()*0.4,0.38,0.55+rnd()*0.4);
+  }
+ }
+ /* 花畑（色とりどりの点） */
+ const flowerCount=260,fp=new Float32Array(flowerCount*3),fc=new Float32Array(flowerCount*3);
+ const flowerCols=[new THREE.Color(0xff8fb8),new THREE.Color(0xffd166),new THREE.Color(0xffffff),new THREE.Color(0xc49ae0),new THREE.Color(0xff9d7a)];
+ for(let i=0;i<flowerCount;i++){
+  const a=rnd()*Math.PI*2,r=half+1.2+rnd()*8.5;
+  fp[i*3]=Math.cos(a)*r;fp[i*3+1]=-0.26;fp[i*3+2]=Math.sin(a)*r;
+  const c=flowerCols[i%flowerCols.length];fc[i*3]=c.r;fc[i*3+1]=c.g;fc[i*3+2]=c.b;
+ }
+ const fGeo=new THREE.BufferGeometry();
+ fGeo.setAttribute('position',new THREE.Float32BufferAttribute(fp,3));
+ fGeo.setAttribute('color',new THREE.Float32BufferAttribute(fc,3));
+ g.add(new THREE.Points(fGeo,new THREE.PointsMaterial({size:0.11,vertexColors:true})));
+ /* 季節の外装飾 */
+ if(seasonId==='xmas'||seasonId==='summer'||seasonId==='halloween'){
+  const cols=seasonId==='halloween'?[0xff9d3c,0xc49ae0,0xffd166]:[0xff6b81,0xffd166,0x6ec6e8,0x8fe08a];
+  const n=72,lp=new Float32Array(n*3),lc=new Float32Array(n*3);
+  for(let i=0;i<n;i++){
+   const side=i%4,t=(i/4|0)/18*2-1;
+   const x=side<2?t*edge:(side===2?-edge:edge),z=side<2?(side===0?-edge:edge):t*edge;
+   lp[i*3]=x;lp[i*3+1]=0.42+Math.sin(i*1.7)*0.07;lp[i*3+2]=z;
+   const c=new THREE.Color(cols[i%cols.length]);lc[i*3]=c.r;lc[i*3+1]=c.g;lc[i*3+2]=c.b;
+  }
+  const lGeo=new THREE.BufferGeometry();
+  lGeo.setAttribute('position',new THREE.Float32BufferAttribute(lp,3));
+  lGeo.setAttribute('color',new THREE.Float32BufferAttribute(lc,3));
+  const lights=new THREE.Points(lGeo,new THREE.PointsMaterial({size:0.14,vertexColors:true,transparent:true,opacity:0.95}));
+  g.add(lights);T.sceneryAnim.seasonLights=lights;
+ }
+ if(seasonId==='halloween'){
+  for(let i=0;i<10;i++){
+   const a=rnd()*Math.PI*2,r=half+1.6+rnd()*3;
+   add(new THREE.Mesh(new THREE.SphereGeometry(0.24,10,8),reg(0xf28c3c,0xe07a34,0x6e3a1a)),
+    Math.cos(a)*r,-0.16,Math.sin(a)*r).scale.y=0.82;
+  }
+ }
+ if(seasonId==='summer'){
+  for(let i=0;i<16;i++){
+   const a=rnd()*Math.PI*2,r=half+1.8+rnd()*4;
+   const x=Math.cos(a)*r,z=Math.sin(a)*r;
+   add(new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,0.8,6),pineM),x,0.05,z);
+   const head=add(new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.2,0.05,12),reg(0xffd166,0xf2b84b,0x6e5620)),x,0.5,z);
+   head.rotation.x=Math.PI/2.6;
+  }
+ }
+ /* 地区: 海辺 */
+ if(district==='seaside'){
+  const sea=add(new THREE.Mesh(new THREE.CircleGeometry(17,40),waterM),0,-0.34,half+15.5);
+  sea.rotation.x=-Math.PI/2;T.sceneryAnim.sea=sea;
+  const sand=add(new THREE.Mesh(new THREE.CircleGeometry(13,36),sandM),0,-0.355,half+10.5);
+  sand.rotation.x=-Math.PI/2;sand.scale.y=0.55;
+  for(let i=0;i<7;i++){
+   const x=-half-2+i*2.6+(rnd()-0.5),z=half+3.4+rnd()*1.6;
+   const trunk=add(new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.11,1.7,7),trunkM),x,0.5,z);
+   trunk.rotation.z=0.24;
+   for(let j=0;j<5;j++){
+    const leaf=add(new THREE.Mesh(new THREE.ConeGeometry(0.16,1.15,6),leafM),x+0.42,1.42,z);
+    leaf.rotation.z=1.15;leaf.rotation.y=j/5*Math.PI*2;
+    leaf.position.x=x+0.42+Math.cos(j/5*Math.PI*2)*0.42;
+    leaf.position.z=z+Math.sin(j/5*Math.PI*2)*0.42;
+   }
+  }
+  for(let i=0;i<3;i++){
+   const boat=new THREE.Group();boat.position.set(-5+i*5.2,-0.26,half+8.5+i*1.7);boat.rotation.y=rnd()*1.2-0.6;
+   const hull=new THREE.Mesh(new THREE.BoxGeometry(1.15,0.3,0.45),woodM);boat.add(hull);
+   const mast=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,1.05,6),trunkM);mast.position.y=0.6;boat.add(mast);
+   const sail=new THREE.Mesh(new THREE.ConeGeometry(0.42,0.95,3),whiteM);sail.position.set(0.12,0.68,0);sail.scale.z=0.16;boat.add(sail);
+   g.add(boat);
+  }
+ }
+ /* 地区: 森（きのこ） */
+ if(district==='forest'){
+  for(let i=0;i<18;i++){
+   const a=rnd()*Math.PI*2,r=half+1.7+rnd()*6;
+   const x=Math.cos(a)*r,z=Math.sin(a)*r;
+   add(new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.09,0.22,8),whiteM),x,-0.24,z);
+   add(new THREE.Mesh(new THREE.SphereGeometry(0.17,10,7),redM),x,-0.1,z).scale.y=0.62;
+  }
+ }
+ /* 鳥 */
+ const birds=[];
+ const birdMat=new THREE.MeshBasicMaterial({color:0x4a5a7a,side:THREE.DoubleSide});
+ for(let i=0;i<5;i++){
+  const bird=new THREE.Group();
+  for(const s of [-1,1]){
+   const wing=new THREE.Mesh(new THREE.PlaneGeometry(0.55,0.16),birdMat);
+   wing.position.x=s*0.27;wing.rotation.z=s*0.35;bird.add(wing);
+  }
+  bird.userData={r:9+i*1.7,h:6.4+i*0.55,speed:0.05+i*0.008,phase:i*1.3};
+  g.add(bird);birds.push(bird);
+ }
+ T.sceneryAnim.birds=birds;
+ /* 蛍（夜） */
+ const ffCount=district==='forest'?110:60,ff=new Float32Array(ffCount*3);
+ for(let i=0;i<ffCount;i++){
+  const a=rnd()*Math.PI*2,r=half+1+rnd()*8;
+  ff[i*3]=Math.cos(a)*r;ff[i*3+1]=0.15+rnd()*1.1;ff[i*3+2]=Math.sin(a)*r;
+ }
+ const ffGeo=new THREE.BufferGeometry();
+ ffGeo.setAttribute('position',new THREE.Float32BufferAttribute(ff,3));
+ const fireflies=new THREE.Points(ffGeo,new THREE.PointsMaterial({color:0xbeffaa,size:0.13,transparent:true,opacity:0.9,depthWrite:false}));
+ fireflies.visible=false;g.add(fireflies);T.sceneryAnim.fireflies=fireflies;
+ T.scene.add(g);
+ T.sceneryKey=townSceneryKeyNow();
+ townApplySceneryTint(townDayPhase());
+}
+function townSyncScenery3D(now,dt){
+ const T=town3d;if(!T)return;
+ if(!T.scenery||T.sceneryKey!==townSceneryKeyNow())townBuildScenery3D();
+ const A=T.sceneryAnim||{},phase=townDayPhase(),weather=townWeather();
+ if(A.blades)A.blades.rotation.z+=dt*(weather==='rain'?1.6:0.55);
+ if(A.beam){A.beam.rotation.y+=dt*0.45;A.beamMat.opacity=phase==='night'?0.2:phase==='sunset'?0.08:0.02}
+ if(A.birds)for(const bird of A.birds){
+  const u=bird.userData,a=now/1000*u.speed+u.phase;
+  bird.position.set(Math.cos(a)*u.r,u.h+Math.sin(now/700+u.phase)*0.35,Math.sin(a)*u.r);
+  bird.rotation.y=-a;
+  bird.visible=phase!=='night'&&weather!=='rain'&&weather!=='snow';
+  const flap=Math.sin(now/130+u.phase)*0.55;
+  bird.children[0].rotation.z=-0.35-flap;bird.children[1].rotation.z=0.35+flap;
+ }
+ if(A.fireflies){
+  A.fireflies.visible=phase==='night';
+  A.fireflies.material.opacity=0.55+Math.sin(now/420)*0.35;
+ }
+ if(A.seasonLights)A.seasonLights.material.opacity=phase==='day'?0.55:0.95;
+ /* 天気の降水 */
+ if(!T.weatherPoints){
+  const n=420,pos=new Float32Array(n*3);
+  for(let i=0;i<n;i++){pos[i*3]=(Math.random()-0.5)*22;pos[i*3+1]=Math.random()*9;pos[i*3+2]=(Math.random()-0.5)*22}
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  T.weatherPoints=new THREE.Points(geo,new THREE.PointsMaterial({color:0x9fd4ff,size:0.09,transparent:true,opacity:0.8,depthWrite:false}));
+  T.scene.add(T.weatherPoints);
+ }
+ const wp=T.weatherPoints,show=weather==='rain'||weather==='snow';
+ wp.visible=show;
+ if(show){
+  wp.material.color.setHex(weather==='snow'?0xffffff:0x9fd4ff);
+  wp.material.size=weather==='snow'?0.14:0.075;
+  const pos=wp.geometry.attributes.position,speed=weather==='snow'?1.5:8.5;
+  for(let i=0;i<pos.count;i++){
+   let y=pos.getY(i)-speed*dt;
+   if(y<0)y=9;
+   pos.setY(i,y);
+   if(weather==='snow')pos.setX(i,pos.getX(i)+Math.sin(now/600+i)*dt*0.35);
+  }
+  pos.needsUpdate=true;
+ }
+}
+/* 2Dフォールバックの外景色 */
+function townDrawOuter2D(ctx,land,phase,now){
+ const hex={day:'#7ccb84',sunset:'#8fc493',night:'#1d3d31'}[phase];
+ const meadow=townTileQuad(-3.4,-3.4,land+6.8,land+6.8);
+ townDrawQuad(ctx,meadow,hex,null);
+ const river=townTileQuad(land+0.7,-3,1.7,land+6);
+ townDrawQuad(ctx,river,phase==='night'?'#1d4a6e':'#5ec8e8',null);
+ const [px,py]=townIso(-1.6,-1.2);
+ ctx.beginPath();ctx.ellipse(px,py,54,26,0,0,6.29);
+ ctx.fillStyle=phase==='night'?'#1d4a6e':'#5ec8e8';ctx.fill();
+ const rnd=townSeedRand(999+land);
+ for(let i=0;i<30;i++){
+  const a=rnd()*Math.PI*2,r=land/2+1.6+rnd()*2.6;
+  const gx=land/2+Math.cos(a)*r,gy=land/2+Math.sin(a)*r;
+  if(gx>land+0.4&&gx<land+2.6)continue;
+  const [x,y]=townIso(gx,gy),s=0.75+rnd()*0.6;
+  ctx.fillStyle='#8a5a3b';ctx.fillRect(x-2*s,y-12*s,4*s,13*s);
+  ctx.beginPath();ctx.arc(x,y-20*s,13*s,0,6.29);
+  ctx.fillStyle=phase==='night'?'#173d28':(i%3?'#3f9e57':'#57b86a');ctx.fill();
+ }
+ for(const [gx,gy] of [[-2.2,land*0.3],[land*0.35,-2.4],[land+3.2,land*0.55]]){
+  const [x,y]=townIso(gx,gy);
+  ctx.fillStyle=phase==='night'?'#55556e':'#fff8ee';ctx.fillRect(x-17,y-24,34,24);
+  ctx.beginPath();ctx.moveTo(x-21,y-24);ctx.lineTo(x,y-42);ctx.lineTo(x+21,y-24);ctx.closePath();
+  ctx.fillStyle=phase==='night'?'#3a3a52':'#e88ca0';ctx.fill();
+  ctx.fillStyle=phase==='night'?'#ffc46b':'#bfe8f6';
+  ctx.fillRect(x-10,y-16,6,8);ctx.fillRect(x+4,y-16,6,8);
+ }
+ /* 生垣の縁 */
+ ctx.strokeStyle=phase==='night'?'#143d26':'#2f8f4e';ctx.lineWidth=7;
+ ctx.beginPath();
+ const border=townTileQuad(-0.55,-0.55,land+1.1,land+1.1);
+ ctx.moveTo(border[0][0],border[0][1]);
+ for(let i=1;i<4;i++)ctx.lineTo(border[i][0],border[i][1]);
+ ctx.closePath();ctx.stroke();
+ if(townDistrict().id==='seaside'){
+  const sea=townTileQuad(-3.4,land+1.4,land+6.8,2.4);
+  townDrawQuad(ctx,sea,phase==='night'?'#1d4a6e':'#5ec8e8',null);
+ }
+ /* 天気 */
+ const weather=townWeather();
+ if(weather==='rain'||weather==='snow'){
+  ctx.strokeStyle=weather==='snow'?'rgba(255,255,255,0.9)':'rgba(140,200,255,0.75)';
+  ctx.lineWidth=weather==='snow'?2.4:1.4;
+  ctx.beginPath();
+  for(let i=0;i<90;i++){
+   const gx=((i*37.7+now/(weather==='snow'?28:7))%(land+7))-3.5;
+   const gy=((i*53.3+now/(weather==='snow'?40:10))%(land+7))-3.5;
+   const [x,y]=townIso(gx,gy);
+   if(weather==='snow'){ctx.moveTo(x,y);ctx.lineTo(x+1.5,y+1.5)}
+   else{ctx.moveTo(x,y);ctx.lineTo(x-3,y+9)}
+  }
+  ctx.stroke();
+ }
+}
+
 /* ---------- ループ・開閉 ---------- */
 let townWasConstructing=new Set();
 let townBarRefreshAt=0;
@@ -3754,13 +4494,14 @@ function townLoop(ts){
  townLastTs=ts;
  townUpdateWalkers(dt);
  townMoodTick(dt);
+ townLifeTick(dt);
  townParkEventTick();
  townCheckConstruction();
  townDraw(ts,dt);
 }
 function townOpen(){
  townBuildUi();
- townState();townCheckRank();townCafeTick();townSyncWalkers();
+ townState();townCheckRank();townCafeTick();townEnsureQuests();townJobAccrue();townSyncWalkers();
  townLoadSprites(()=>{townRenderPanel()});
  townLoad3D();
  townRenderPanel();
@@ -3785,5 +4526,11 @@ document.querySelectorAll('.menu-tab').forEach(b=>{
 window.PANTS_TOWN={open:townOpen,state:townState,points:townPoints,rank:townCheckRank,cam:()=>townCam,clampCam:townClampCam,worldBounds:townWorldBounds,view:()=>townView,rushCost:townRushCost,select:townSelectObject,land:townLand,setRot:r=>{townCam.rot=r;townClampCam()},iso:townIso,screenToGrid:townScreenToGrid,is3d:()=>town3dState,project:(gx,gy,h)=>town3dState==='ready'?townProject3D(gx,gy,h||0):null,cam3:()=>townCam3,pan3d:townPan3D,zoomAt:townZoomAt,models:()=>Object.keys(townModels),mood:townMoodOf,avgMood:townAvgMood,addMood:townAddMood,
  season:()=>townCurrentSeason(),seasonProps:()=>town3d&&town3d.seasonGroup?town3d.seasonGroup.children.length:0,startParkEvent:()=>{const p=townState().objects.find(o=>o.type==='park'&&townIsReady(o));return p?townStartParkEvent(p,true):false},
  parkEventActive:()=>!!townParkEventActive,parkEventCount:townParkEventCountToday,
- photo:townPhoto,styleDef:townStyleDef,setTab:tab=>{townTab=tab;townRenderPanel()}};
+ photo:townPhoto,styleDef:townStyleDef,setTab:tab=>{townTab=tab;townRenderPanel()},
+ weather:townWeather,setWeather:w=>{townWeatherOverride=w;if(town3d)town3d.phase='';townRenderHud()},
+ event:()=>townCurrentEvent(),quests:()=>townState().quests,questProgress:townQuestProgress,claimQuest:townClaimQuest,
+ jobs:()=>townState().jobs,jobBank:()=>townState().jobBank,claimJobs:townClaimJobs,accrueJobs:townJobAccrue,
+ bonds:()=>townState().bonds,bondOf:townBondOf,chat:()=>{const r=townResidents;return r.length>=2?townStartChat(r[0],r[1]):false},
+ district:()=>townDistrict().id,scenery:()=>town3d&&town3d.scenery?town3d.scenery.children.length:0,
+ sceneryKey:()=>town3d?town3d.sceneryKey:'',lifeTick:townLifeTick};
 })();
