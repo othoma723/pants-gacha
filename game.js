@@ -146,7 +146,7 @@ const IDLE_MAX_HOURS=24;
 function idleRatePerHour(){
   const clearedAreas=Object.values(state.dungeonProgress||{}).filter(x=>(Number(x&&x.cleared)||0)>=3).length;
   const unique=Object.keys(state.owned||{}).length;
-  return Math.min(12,2+clearedAreas+Math.floor(unique/50));
+  let townLaundry=0;try{const _ts=JSON.parse(localStorage.getItem('pantsTownSave')||'null');if(_ts&&Array.isArray(_ts.objects))townLaundry=_ts.objects.filter(o=>o.type==='laundry'&&(!o.readyAt||Date.now()>=o.readyAt)).reduce((n,o)=>n+(Number(o.lv)||1),0)}catch(e){}return Math.min(20,2+clearedAreas+Math.floor(unique/50)+townLaundry);
 }
 function claimIdleIncome(now){
   now=Number(now)||Date.now();
@@ -1726,4 +1726,929 @@ renderGrid();
   if(e.key==='Escape'&&document.getElementById('reset-confirm'))closeDialog()});
  const resetBtn=document.getElementById('reset');
  if(resetBtn)resetBtn.onclick=()=>showStep(1);
+})();
+
+/* ===== パンツの街・タウン機能 第1弾 (cache town1) =====
+   クォータービュー箱庭。描画はCanvas 2D（PixiJSは容量・既存ゲームとの相性・
+   スプライト主体の描画ではCanvasで品質要件を満たせるため不採用）。
+   スプライトはBlender製を town-data.js にbase64埋め込みし、タウン初回表示時に遅延読み込み。
+   このレイヤーの定数はレイヤー内でのみ使う（init()は既に実行済みのためTDZ問題なし）。 */
+(function(){
+'use strict';
+const TOWN_CACHE='town1';
+const TOWN_CATALOG={
+ house:   {name:'パンツハウス',icon:'🏠',kind:'building',size:2,cost:300, buildSec:120,rank:1,desc:'住民枠+3'},
+ laundry: {name:'洗濯屋',      icon:'🧺',kind:'building',size:2,cost:500, buildSec:180,rank:1,desc:'放置収入+1/時（Lvごとに）'},
+ cafe:    {name:'カフェ',      icon:'☕',kind:'building',size:2,cost:600, buildSec:240,rank:1,desc:'住民の愛着度が少しずつ上がる'},
+ park:    {name:'公園',        icon:'🌳',kind:'building',size:2,cost:450, buildSec:180,rank:1,desc:'住民の機嫌UP・落とし物が増える'},
+ shop:    {name:'雑貨屋',      icon:'🏪',kind:'building',size:2,cost:800, buildSec:300,rank:2,desc:'きらめき欠片のお得な交換'},
+ plaza:   {name:'広場',        icon:'⛲',kind:'building',size:2,cost:1000,buildSec:300,rank:3,desc:'お祭りイベントの舞台'},
+ tree:    {name:'木',          icon:'🌲',kind:'decor',size:1,cost:60, buildSec:0,rank:1,desc:'街に緑を'},
+ bench:   {name:'ベンチ',      icon:'🪑',kind:'decor',size:1,cost:80, buildSec:0,rank:1,desc:'住民が集まる'},
+ flowers: {name:'花壇',        icon:'🌸',kind:'decor',size:1,cost:70, buildSec:0,rank:1,desc:'季節の花'},
+ lamp:    {name:'街灯',        icon:'🏮',kind:'decor',size:1,cost:120,buildSec:0,rank:2,desc:'夜に光る'},
+ fence:   {name:'柵',          icon:'🚧',kind:'decor',size:1,cost:40, buildSec:0,rank:2,desc:'お庭の仕切り'}
+};
+const TOWN_RANKS=[
+ {rank:1,points:0,  land:8, title:'はじまりの村',reward:0},
+ {rank:2,points:30, land:10,title:'にぎわいの町',reward:500},
+ {rank:3,points:80, land:12,title:'パンツの街',  reward:1000},
+ {rank:4,points:150,land:12,title:'人気の街',    reward:2000},
+ {rank:5,points:250,land:12,title:'伝説のパンツ王国',reward:4000}
+];
+const TOWN_ROAD_COST=10;
+const TOWN_MAX_RESIDENTS=12;
+let townSprites=null,townSpritesLoading=false;
+let townCanvas=null,townCtx=null,townRaf=0,townLastTs=0;
+let townCam={x:0,y:0,zoom:1,fitDone:false};
+let townTab='build';           // build | decor | road | residents
+let townPlacing=null;          // {type,x,y,valid,moveId}
+let townSelected=null;         // object id
+let townRoadMode='paint';      // paint | erase
+let townResidents=[];          // runtime walkers
+let townDrops=[];              // {gx,gy,kind,amount,born}
+let townBubble=null;           // {residentId,text,until}
+let townParticles=[];
+let townPointer={down:false,startX:0,startY:0,lastX:0,lastY:0,moved:false,pinchDist:0};
+let townDropTimer=18;
+let townUiBuilt=false;
+
+/* タウンのセーブは既存セーブ(pantsGachaSave)と分離した別キーに保存する。
+   タウン機能を外しても既存セーブは一切壊れない。 */
+let townSaveCache=null;
+function townSave(){try{localStorage.setItem('pantsTownSave',JSON.stringify(townSaveCache))}catch(e){}}
+function townState(){
+ if(townSaveCache)return townSaveCache;
+ let loaded=null;
+ try{loaded=JSON.parse(localStorage.getItem('pantsTownSave')||'null')}catch(e){}
+ if(!loaded||typeof loaded!=='object'){
+  loaded={v:1,rank:1,claimedRank:1,objects:[],roads:[],residents:null,lastCafeAt:Date.now(),lastFestivalDay:''};
+  const t=loaded;
+  t.objects.push({id:'o'+Date.now()+'a',type:'house',x:1,y:1,lv:1,readyAt:0});
+  t.objects.push({id:'o'+Date.now()+'b',type:'tree',x:4,y:1,lv:1,readyAt:0});
+  t.objects.push({id:'o'+Date.now()+'c',type:'flowers',x:4,y:2,lv:1,readyAt:0});
+  t.objects.push({id:'o'+Date.now()+'d',type:'bench',x:5,y:3,lv:1,readyAt:0});
+  t.roads=['2,3','3,3','4,3','3,4','3,5'];
+ }
+ townSaveCache=loaded;
+ const t=townSaveCache;
+ if(!Array.isArray(t.objects))t.objects=[];
+ if(!Array.isArray(t.roads))t.roads=[];
+ if(t.residents===null||t.residents===undefined){
+  const fav=(state.favorites||[]).filter(id=>state.owned[id]);
+  const owned=items.filter(it=>state.owned[it.id]).map(it=>String(it.id));
+  t.residents=[...new Set([...fav.map(String),...owned])].slice(0,6);
+ }
+ t.residents=(t.residents||[]).map(String).filter(id=>state.owned[id]);
+ townSave();
+ return t;
+}
+function townLand(){const r=TOWN_RANKS.find(x=>x.rank===townState().rank)||TOWN_RANKS[0];return r.land}
+function townPoints(){
+ const t=townState();let p=0;
+ for(const o of t.objects){const c=TOWN_CATALOG[o.type];if(!c)continue;p+=c.kind==='building'?10:2;p+=(Math.max(1,o.lv||1)-1)*5}
+ p+=t.roads.length;
+ return p;
+}
+function townResidentCap(){
+ const houses=townState().objects.filter(o=>o.type==='house'&&townIsReady(o)).length;
+ return Math.min(TOWN_MAX_RESIDENTS,6+houses*3);
+}
+function townIsReady(o){return !o.readyAt||Date.now()>=o.readyAt}
+function townOccupied(exceptId){
+ const set=new Set();
+ for(const o of townState().objects){
+  if(o.id===exceptId)continue;
+  const c=TOWN_CATALOG[o.type];if(!c)continue;
+  for(let dx=0;dx<c.size;dx++)for(let dy=0;dy<c.size;dy++)set.add((o.x+dx)+','+(o.y+dy));
+ }
+ return set;
+}
+function townCanPlace(type,x,y,exceptId){
+ const c=TOWN_CATALOG[type];if(!c)return false;
+ const land=townLand();
+ if(x<0||y<0||x+c.size>land||y+c.size>land)return false;
+ const occ=townOccupied(exceptId);
+ for(let dx=0;dx<c.size;dx++)for(let dy=0;dy<c.size;dy++)if(occ.has((x+dx)+','+(y+dy)))return false;
+ return true;
+}
+function townCheckRank(){
+ const t=townState(),pts=townPoints();
+ let newRank=1;
+ for(const r of TOWN_RANKS)if(pts>=r.points)newRank=r.rank;
+ if(newRank>t.rank){
+  t.rank=newRank;
+  const info=TOWN_RANKS[newRank-1];
+  if(t.claimedRank<newRank){
+   t.claimedRank=newRank;
+   state.coins=(Number(state.coins)||0)+info.reward;
+   if(typeof showStackedToast==='function')showStackedToast('<span>🏘️</span><b>街ランク'+newRank+'「'+info.title+'」！</b><strong>+'+info.reward+' コイン</strong><i>🎉</i>');
+   if(typeof playSfx==='function')playSfx('jackpot');
+  }
+  townCam.fitDone=false;
+  save();render();
+ }
+ return t.rank;
+}
+function townHourJst(){
+ try{return Number(new Intl.DateTimeFormat('en-US',{hour:'numeric',hourCycle:'h23',timeZone:'Asia/Tokyo'}).format(new Date()))%24}
+ catch(e){return new Date().getHours()}
+}
+function townDayPhase(){const h=townHourJst();if(h>=6&&h<17)return'day';if(h>=17&&h<19)return'sunset';return'night'}
+
+
+/* ---------- スプライト遅延読み込み ---------- */
+function townLoadSprites(cb){
+ if(townSprites){cb&&cb();return}
+ if(townSpritesLoading)return;
+ townSpritesLoading=true;
+ const sc=document.createElement('script');
+ sc.src='town-data.js?v='+TOWN_CACHE;
+ sc.onload=()=>{
+  const data=window.PANTS_TOWN_SPRITES||{};
+  townSprites={};
+  let pending=Object.keys(data).length;
+  if(!pending){townSpritesLoading=false;cb&&cb();return}
+  for(const k in data){
+   const img=new Image();
+   img.onload=img.onerror=()=>{if(--pending<=0){townSpritesLoading=false;townRenderCatalog();cb&&cb()}};
+   img.src=data[k];
+   townSprites[k]=img;
+  }
+ };
+ sc.onerror=()=>{townSprites={};townSpritesLoading=false;cb&&cb()};
+ document.head.append(sc);
+}
+/* ---------- UI構築 ---------- */
+function townBuildUi(){
+ if(townUiBuilt)return;
+ const sec=document.getElementById('town-section');
+ if(!sec)return;
+ townUiBuilt=true;
+ sec.innerHTML=
+  '<div class="section-head"><div><div class="eyebrow">PANTS TOWN</div><h2>パンツの街 <span>🏘️ 集めたパンツが暮らす箱庭</span></h2></div></div>'
+ +'<div class="town-hud" id="town-hud"></div>'
+ +'<div class="town-stage"><canvas id="town-canvas" aria-label="パンツの街"></canvas>'
+ +'<div class="town-place-bar hidden" id="town-place-bar"><span id="town-place-label"></span>'
+ +'<button type="button" id="town-place-confirm">✅ ここに置く</button>'
+ +'<button type="button" id="town-place-cancel">やめる</button></div>'
+ +'<div class="town-obj-bar hidden" id="town-obj-bar"></div></div>'
+ +'<div class="town-tabs" role="tablist">'
+ +'<button type="button" data-town-tab="build">🏠 建てる</button>'
+ +'<button type="button" data-town-tab="decor">🌳 装飾</button>'
+ +'<button type="button" data-town-tab="road">🛤️ 道</button>'
+ +'<button type="button" data-town-tab="residents">🩲 住民</button></div>'
+ +'<div class="town-panel" id="town-panel"></div>'
+ +'<p class="town-help">ドラッグで移動・ピンチでズーム。住民や建物をタップすると反応するよ。夜は街灯と窓が光って、住民はおうちに帰るよ🌙</p>';
+ townCanvas=document.getElementById('town-canvas');
+ townCtx=townCanvas.getContext('2d');
+ sec.querySelectorAll('[data-town-tab]').forEach(b=>b.addEventListener('click',()=>{
+  townTab=b.dataset.townTab;townCancelPlacing();townSelectObject(null);
+  if(typeof playSfx==='function')playSfx('tap');
+  townRenderPanel();
+ }));
+ document.getElementById('town-place-confirm').addEventListener('click',townConfirmPlacing);
+ document.getElementById('town-place-cancel').addEventListener('click',townCancelPlacing);
+ townBindPointer();
+ window.addEventListener('resize',()=>{townCam.fitDone=false});
+}
+function townRenderHud(){
+ const hud=document.getElementById('town-hud');if(!hud)return;
+ const t=townState(),info=TOWN_RANKS[t.rank-1],next=TOWN_RANKS[t.rank];
+ const pts=townPoints();
+ hud.innerHTML='<span class="town-hud-rank">🏘️ ランク'+t.rank+'「'+info.title+'」</span>'
+  +'<span>発展ポイント <b>'+pts+'</b>'+(next?' / 次のランクまで '+(next.points-pts):'（MAX）')+'</span>'
+  +'<span>土地 '+townLand()+'×'+townLand()+'</span>'
+  +'<span>住民 <b>'+t.residents.length+'</b> / '+townResidentCap()+'</span>'
+  +'<span>'+(townDayPhase()==='night'?'🌙 夜':townDayPhase()==='sunset'?'🌇 夕方':'☀️ 昼')+'</span>';
+}
+function townRenderPanel(){
+ document.querySelectorAll('[data-town-tab]').forEach(b=>b.classList.toggle('active',b.dataset.townTab===townTab));
+ if(townTab==='residents')townRenderResidents();
+ else if(townTab==='road')townRenderRoadPanel();
+ else townRenderCatalog();
+ townRenderHud();
+}
+function townRenderCatalog(){
+ const panel=document.getElementById('town-panel');if(!panel||townTab==='residents'||townTab==='road')return;
+ const kind=townTab==='build'?'building':'decor';
+ const t=townState();
+ const cards=Object.entries(TOWN_CATALOG).filter(([,c])=>c.kind===kind).map(([type,c])=>{
+  const locked=t.rank<c.rank;
+  const img=townSprites&&townSprites[type]?'<img src="'+townSprites[type].src+'" alt="">':'<span class="town-card-icon">'+c.icon+'</span>';
+  return '<button type="button" class="town-card'+(locked?' locked':'')+'" data-town-build="'+type+'" '+(locked?'disabled':'')+'>'
+   +img+'<b>'+c.name+'</b><small>'+c.desc+'</small>'
+   +'<span class="town-card-cost">'+(locked?'🔒 ランク'+c.rank+'で解放':'🪙 '+c.cost+(c.buildSec?' ・ 工事'+Math.round(c.buildSec/60)+'分':''))+'</span></button>';
+ }).join('');
+ panel.innerHTML='<div class="town-catalog">'+cards+'</div>';
+ panel.querySelectorAll('[data-town-build]').forEach(b=>b.addEventListener('click',()=>townStartPlacing(b.dataset.townBuild)));
+}
+function townRenderRoadPanel(){
+ const panel=document.getElementById('town-panel');if(!panel)return;
+ panel.innerHTML='<div class="town-road-panel">'
+  +'<button type="button" class="town-card'+(townRoadMode==='paint'?' selected':'')+'" id="town-road-paint"><span class="town-card-icon">🛤️</span><b>道を敷く</b><small>タップ／なぞって敷く</small><span class="town-card-cost">🪙 '+TOWN_ROAD_COST+' / マス</span></button>'
+  +'<button type="button" class="town-card'+(townRoadMode==='erase'?' selected':'')+'" id="town-road-erase"><span class="town-card-icon">🧹</span><b>道を消す</b><small>半額返ってくる</small><span class="town-card-cost">+🪙 '+Math.floor(TOWN_ROAD_COST/2)+' / マス</span></button>'
+  +'<p class="town-road-note">道の上は住民が歩きやすいよ。建物の下にも敷けるけど、見た目は建物が上になるよ。</p></div>';
+ document.getElementById('town-road-paint').addEventListener('click',()=>{townRoadMode='paint';townRenderRoadPanel()});
+ document.getElementById('town-road-erase').addEventListener('click',()=>{townRoadMode='erase';townRenderRoadPanel()});
+}
+function townRenderResidents(){
+ const panel=document.getElementById('town-panel');if(!panel)return;
+ const t=townState(),cap=townResidentCap();
+ const owned=items.filter(it=>state.owned[it.id]);
+ if(!owned.length){panel.innerHTML='<p class="town-empty">まだパンツを持っていないよ。ガチャで迎えたら、ここで住まわせられるよ🩲</p>';return}
+ panel.innerHTML='<p class="town-resident-note">住まわせるパンツを選んでね（'+t.residents.length+' / '+cap+'体）。お気に入りが優先で表示されるよ。</p>'
+  +'<div class="town-resident-grid">'+owned.map(it=>{
+   const on=t.residents.includes(String(it.id));
+   return '<button type="button" class="town-resident'+(on?' on':'')+'" data-town-resident="'+it.id+'">'
+    +'<img loading="lazy" decoding="async" src="'+encodeURI(it.src)+'" alt="">'
+    +'<span>'+esc(it.name)+'</span><small>'+(on?'🏠 住民':'タップで入居')+'</small></button>';
+  }).join('')+'</div>';
+ panel.querySelectorAll('[data-town-resident]').forEach(b=>b.addEventListener('click',()=>{
+  const id=b.dataset.townResident,t2=townState();
+  const i=t2.residents.indexOf(id);
+  if(i>=0)t2.residents.splice(i,1);
+  else{
+   if(t2.residents.length>=townResidentCap()){
+    if(typeof showStackedToast==='function')showStackedToast('<span>🏠</span><b>住民枠がいっぱい</b><strong>パンツハウスを建てると増えるよ</strong><i>🩲</i>');
+    return;
+   }
+   t2.residents.push(id);
+  }
+  townSave();townSyncWalkers();townRenderResidents();townRenderHud();
+  if(typeof playSfx==='function')playSfx('tap');
+ }));
+}
+/* ---------- 配置 ---------- */
+function townStartPlacing(type,moveId){
+ const c=TOWN_CATALOG[type];if(!c)return;
+ if(!moveId&&(Number(state.coins)||0)<c.cost){
+  if(typeof showStackedToast==='function')showStackedToast('<span>🪙</span><b>コインが足りないよ</b><strong>'+c.name+'は '+c.cost+' コイン</strong><i>🩲</i>');
+  return;
+ }
+ townSelectObject(null);
+ const land=townLand();
+ let x=Math.floor(land/2)-1,y=Math.floor(land/2)-1;
+ if(moveId){const o=townState().objects.find(o=>o.id===moveId);if(o){x=o.x;y=o.y}}
+ townPlacing={type,x,y,moveId:moveId||null,valid:townCanPlace(type,x,y,moveId)};
+ const bar=document.getElementById('town-place-bar');
+ bar.classList.remove('hidden');
+ document.getElementById('town-place-label').textContent=(moveId?'移動中: ':'配置中: ')+c.icon+' '+c.name+'（タップで場所を選んでね）';
+ townUpdatePlaceBar();
+ if(typeof playSfx==='function')playSfx('tap');
+}
+function townUpdatePlaceBar(){
+ if(!townPlacing)return;
+ const btn=document.getElementById('town-place-confirm');
+ btn.disabled=!townPlacing.valid;
+ btn.textContent=townPlacing.valid?'✅ ここに置く':'🚫 置けない場所';
+}
+function townCancelPlacing(){
+ townPlacing=null;
+ const bar=document.getElementById('town-place-bar');
+ if(bar)bar.classList.add('hidden');
+}
+function townConfirmPlacing(){
+ if(!townPlacing||!townPlacing.valid)return;
+ const t=townState(),c=TOWN_CATALOG[townPlacing.type];
+ if(townPlacing.moveId){
+  const o=t.objects.find(o=>o.id===townPlacing.moveId);
+  if(o){o.x=townPlacing.x;o.y=townPlacing.y}
+ }else{
+  if((Number(state.coins)||0)<c.cost)return;
+  state.coins-=c.cost;
+  const readyAt=c.buildSec?Date.now()+c.buildSec*1000:0;
+  t.objects.push({id:'o'+Date.now()+Math.floor(Math.random()*999),type:townPlacing.type,x:townPlacing.x,y:townPlacing.y,lv:1,readyAt,startedAt:Date.now()});
+  if(c.buildSec&&typeof showStackedToast==='function')
+   showStackedToast('<span>🚧</span><b>'+c.name+'を建設中</b><strong>完成まで約'+Math.round(c.buildSec/60)+'分</strong><i>🏘️</i>');
+ }
+ townSave();save();render();
+ townCancelPlacing();townCheckRank();townRenderHud();townSyncWalkers();
+ if(typeof playSfx==='function')playSfx('coin');
+}
+/* ---------- オブジェクト選択・操作 ---------- */
+function townSelectObject(id){
+ townSelected=id;
+ const bar=document.getElementById('town-obj-bar');
+ if(!bar)return;
+ if(!id){bar.classList.add('hidden');bar.innerHTML='';return}
+ const o=townState().objects.find(o=>o.id===id);
+ if(!o){bar.classList.add('hidden');return}
+ const c=TOWN_CATALOG[o.type];
+ const ready=townIsReady(o);
+ const remain=ready?0:Math.ceil((o.readyAt-Date.now())/1000);
+ let extra='';
+ if(o.type==='shop'&&ready)extra='<button type="button" id="town-obj-shop">💎 欠片交換</button>';
+ if(o.type==='plaza'&&ready)extra='<button type="button" id="town-obj-festival">🎆 お祭り</button>';
+ bar.innerHTML='<span><b>'+c.icon+' '+c.name+'</b> Lv.'+(o.lv||1)
+  +(ready?'':'（工事中 あと'+Math.floor(remain/60)+'分'+(remain%60)+'秒）')
+  +'<small>'+c.desc+'</small></span>'
+  +extra
+  +(c.kind==='building'&&ready&&(o.lv||1)<5?'<button type="button" id="town-obj-levelup">⬆️ LvUP 🪙'+(c.cost*(o.lv||1))+'</button>':'')
+  +'<button type="button" id="town-obj-move">↔️ 移動</button>'
+  +'<button type="button" id="town-obj-remove">🗑️ 撤去</button>'
+  +'<button type="button" id="town-obj-close">✕</button>';
+ bar.classList.remove('hidden');
+ document.getElementById('town-obj-close').addEventListener('click',()=>townSelectObject(null));
+ document.getElementById('town-obj-move').addEventListener('click',()=>townStartPlacing(o.type,o.id));
+ document.getElementById('town-obj-remove').addEventListener('click',()=>{
+  const t=townState();
+  t.objects=t.objects.filter(x=>x.id!==o.id);
+  const refund=Math.floor(c.cost/2);
+  state.coins=(Number(state.coins)||0)+refund;
+  townSave();save();render();townSelectObject(null);townRenderHud();townSyncWalkers();
+  if(typeof showStackedToast==='function')showStackedToast('<span>🗑️</span><b>'+c.name+'を撤去したよ</b><strong>+'+refund+' コイン返却</strong><i>🏘️</i>');
+ });
+ const lvBtn=document.getElementById('town-obj-levelup');
+ if(lvBtn)lvBtn.addEventListener('click',()=>{
+  const cost=c.cost*(o.lv||1);
+  if((Number(state.coins)||0)<cost){
+   if(typeof showStackedToast==='function')showStackedToast('<span>🪙</span><b>コインが足りないよ</b><strong>LvUPは '+cost+' コイン</strong><i>🩲</i>');
+   return;
+  }
+  state.coins-=cost;o.lv=(o.lv||1)+1;
+  o.startedAt=Date.now();o.readyAt=Date.now()+Math.max(60,c.buildSec)*1000;
+  townSave();save();render();townSelectObject(o.id);townCheckRank();
+  if(typeof playSfx==='function')playSfx('coin');
+ });
+ const shopBtn=document.getElementById('town-obj-shop');
+ if(shopBtn)shopBtn.addEventListener('click',()=>{
+  const rate=40,coins=320+(o.lv||1)*40;
+  if((Number(state.sparkShards)||0)<rate){
+   if(typeof showStackedToast==='function')showStackedToast('<span>💎</span><b>きらめき欠片が足りないよ</b><strong>'+rate+'個で '+coins+' コインと交換できるよ</strong><i>🏪</i>');
+   return;
+  }
+  state.sparkShards-=rate;state.coins=(Number(state.coins)||0)+coins;
+  save();render();
+  if(typeof showStackedToast==='function')showStackedToast('<span>🏪</span><b>雑貨屋で交換したよ</b><strong>+'+coins+' コイン</strong><i>💎</i>');
+  if(typeof playSfx==='function')playSfx('coin');
+ });
+ const festBtn=document.getElementById('town-obj-festival');
+ if(festBtn)festBtn.addEventListener('click',townFestival);
+}
+function townFestival(){
+ const t=townState();
+ const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'});
+ if(t.lastFestivalDay===today){
+  if(typeof showStackedToast==='function')showStackedToast('<span>🎆</span><b>今日のお祭りは終わったよ</b><strong>また明日ね</strong><i>⛲</i>');
+  return;
+ }
+ t.lastFestivalDay=today;
+ const reward=200+t.rank*100+t.residents.length*20;
+ state.coins=(Number(state.coins)||0)+reward;
+ townSave();save();render();
+ for(let i=0;i<70;i++)townParticles.push(townMakeParticle(true));
+ if(typeof showStackedToast==='function')showStackedToast('<span>🎆</span><b>広場でお祭り！</b><strong>+'+reward+' コイン</strong><i>🎉</i>');
+ if(typeof playSfx==='function')playSfx('jackpot');
+}
+/* カフェ効果: 時間経過で住民の愛着度アップ */
+function townCafeTick(){
+ const t=townState();
+ const cafes=t.objects.filter(o=>o.type==='cafe'&&townIsReady(o));
+ if(!cafes.length||!t.residents.length){t.lastCafeAt=Date.now();return}
+ const hours=Math.floor((Date.now()-(t.lastCafeAt||Date.now()))/3600000);
+ if(hours<1)return;
+ const pts=Math.min(24,hours)*cafes.reduce((n,o)=>n+(o.lv||1),0);
+ state.affection=state.affection||{};
+ for(const id of t.residents)state.affection[id]=(Number(state.affection[id])||0)+pts;
+ t.lastCafeAt=Date.now();
+ townSave();save();
+ if(typeof showStackedToast==='function')showStackedToast('<span>☕</span><b>カフェでくつろいだ住民たち</b><strong>愛着度 +'+pts+'pt</strong><i>♥</i>');
+}
+
+
+/* ---------- 住民ウォーカー ---------- */
+const TOWN_LINES={
+ day:['今日もいい天気だね☀️','洗濯物がよく乾きそう！','この街、住み心地いいなぁ','お散歩日和だね','新しい柄、見た？'],
+ sunset:['夕焼けがきれいだね🌇','そろそろ夕ごはんの時間','今日も一日おつかれさま','空がピンク色だ…'],
+ night:['星がきれいだね🌙','そろそろ寝る時間かな','夜の街灯、あったかい光','しーっ、みんな寝てるよ'],
+ spring:['桜の季節だね🌸','春の風が気持ちいい'],
+ summer:['暑い日は速乾が一番！','かき氷食べたいな🍧'],
+ autumn:['落ち葉の上を歩くの好き🍂','秋の空は高いね'],
+ winter:['寒い日はモフモフに限る❄️','こたつが恋しい…'],
+ rare:['キラキラしてるでしょ✨','私、ちょっとレアなんだ'],
+ park:['公園は落ち着くね🌳','ベンチでひと休み'],
+ cafe:['カフェの香り、いい匂い☕'],
+ plaza:['広場でお祭りしたいな🎆']
+};
+function townSeason(){
+ const m=Number(new Date().toLocaleDateString('en-US',{month:'numeric',timeZone:'Asia/Tokyo'}));
+ return m>=3&&m<=5?'spring':m>=6&&m<=8?'summer':m>=9&&m<=11?'autumn':'winter';
+}
+function townFreeTiles(){
+ const land=townLand(),occ=townOccupied(null),free=[];
+ for(let x=0;x<land;x++)for(let y=0;y<land;y++)if(!occ.has(x+','+y))free.push([x,y]);
+ return free;
+}
+function townSyncWalkers(){
+ const t=townState(),free=townFreeTiles();
+ const ids=t.residents.slice(0,TOWN_MAX_RESIDENTS);
+ townResidents=townResidents.filter(w=>ids.includes(w.id));
+ for(const id of ids){
+  if(townResidents.some(w=>w.id===id))continue;
+  const spot=free.length?free[Math.floor(Math.random()*free.length)]:[0,0];
+  const it=items.find(x=>String(x.id)===id);
+  const img=new Image();img.src=it?it.src:'';
+  townResidents.push({id,gx:spot[0]+0.5,gy:spot[1]+0.5,path:[],wait:Math.random()*3,speed:0.55+Math.random()*0.3,phase:Math.random()*6.28,img,flip:1,sleeping:false});
+ }
+ for(const w of townResidents){
+  const it=items.find(x=>String(x.id)===w.id);
+  if(it&&w.img.src!==new URL(it.src,location.href).href){const img=new Image();img.src=it.src;w.img=img}
+ }
+}
+function townFindPath(sx,sy,tx,ty){
+ const land=townLand(),occ=townOccupied(null),roads=new Set(townState().roads);
+ const key=(x,y)=>x+','+y;
+ if(occ.has(key(tx,ty)))return null;
+ const prev=new Map(),dist=new Map([[key(sx,sy),0]]),queue=[[sx,sy]];
+ while(queue.length){
+  let bi=0;
+  for(let i=1;i<queue.length;i++)if(dist.get(key(queue[i][0],queue[i][1]))<dist.get(key(queue[bi][0],queue[bi][1])))bi=i;
+  const [x,y]=queue.splice(bi,1)[0];
+  if(x===tx&&y===ty)break;
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+   const nx=x+dx,ny=y+dy;
+   if(nx<0||ny<0||nx>=land||ny>=land||occ.has(key(nx,ny)))continue;
+   const nd=dist.get(key(x,y))+(roads.has(key(nx,ny))?0.6:1);
+   if(nd<(dist.get(key(nx,ny))??Infinity)){dist.set(key(nx,ny),nd);prev.set(key(nx,ny),[x,y]);queue.push([nx,ny])}
+  }
+ }
+ if(!prev.has(key(tx,ty))&&!(sx===tx&&sy===ty))return null;
+ const path=[];let cur=[tx,ty];
+ while(!(cur[0]===sx&&cur[1]===sy)){path.unshift([cur[0]+0.5,cur[1]+0.5]);cur=prev.get(key(cur[0],cur[1]));if(!cur)return null}
+ return path;
+}
+function townPickTarget(w){
+ const t=townState(),phase=townDayPhase();
+ const free=townFreeTiles();if(!free.length)return;
+ let pool=free;
+ if(phase==='night'){
+  const houses=t.objects.filter(o=>o.type==='house');
+  if(houses.length){
+   const near=free.filter(([x,y])=>houses.some(h=>Math.abs(x-h.x)<=2&&Math.abs(y-h.y)<=2));
+   if(near.length)pool=near;
+  }
+ }else{
+  const spots=t.objects.filter(o=>['park','plaza','cafe','bench'].includes(o.type)&&townIsReady(o));
+  if(spots.length&&Math.random()<0.55){
+   const near=free.filter(([x,y])=>spots.some(s=>Math.abs(x-s.x)<=2&&Math.abs(y-s.y)<=2));
+   if(near.length)pool=near;
+  }
+ }
+ const [tx,ty]=pool[Math.floor(Math.random()*pool.length)];
+ const path=townFindPath(Math.floor(w.gx),Math.floor(w.gy),tx,ty);
+ if(path)w.path=path;
+}
+function townUpdateWalkers(dt){
+ const phase=townDayPhase();
+ for(const w of townResidents){
+  w.sleeping=phase==='night'&&!w.path.length;
+  if(w.wait>0){w.wait-=dt;continue}
+  if(!w.path.length){townPickTarget(w);w.wait=phase==='night'?4+Math.random()*6:1+Math.random()*3.5;continue}
+  const [tx,ty]=w.path[0];
+  const dx=tx-w.gx,dy=ty-w.gy,d=Math.hypot(dx,dy);
+  if(d<0.05){w.path.shift();continue}
+  const step=Math.min(d,w.speed*dt);
+  w.gx+=dx/d*step;w.gy+=dy/d*step;
+  w.flip=(dx-dy)>=0?1:-1;
+  w.phase+=dt*9;
+ }
+ /* 落とし物 */
+ townDropTimer-=dt;
+ if(townDropTimer<=0){
+  townDropTimer=22+Math.random()*22;
+  if(townResidents.length&&townDrops.length<5){
+   const parks=townState().objects.filter(o=>o.type==='park'&&townIsReady(o)).length;
+   const w=townResidents[Math.floor(Math.random()*townResidents.length)];
+   const shard=Math.random()<0.22+parks*0.05;
+   townDrops.push({gx:w.gx,gy:w.gy,kind:shard?'shard':'coin',amount:shard?2:10+Math.floor(Math.random()*21)+parks*5,born:Date.now()});
+  }
+ }
+ townDrops=townDrops.filter(d=>Date.now()-d.born<90000);
+}
+/* ---------- 描画 ---------- */
+const TOWN_TILE_W=64,TOWN_TILE_H=32;
+function townIso(gx,gy){return [(gx-gy)*TOWN_TILE_W/2,(gx+gy)*TOWN_TILE_H/2]}
+function townScreenToGrid(px,py){
+ const rect=townCanvas.getBoundingClientRect();
+ const sx=(px-rect.left-townCam.x)/townCam.zoom,sy=(py-rect.top-townCam.y)/townCam.zoom;
+ const gx=(sx/(TOWN_TILE_W/2)+sy/(TOWN_TILE_H/2))/2;
+ const gy=(sy/(TOWN_TILE_H/2)-sx/(TOWN_TILE_W/2))/2;
+ return [gx,gy];
+}
+function townMakeParticle(festival){
+ const land=townLand();
+ return {gx:Math.random()*land,gy:Math.random()*land,z:festival?2+Math.random()*3:Math.random()*1.6,
+  vx:(Math.random()-0.5)*0.25,vy:(Math.random()-0.5)*0.25,vz:festival?-(0.4+Math.random()*0.6):0.05+Math.random()*0.12,
+  life:festival?2.2:6+Math.random()*6,hue:Math.floor(Math.random()*360),size:festival?3+Math.random()*3:1.6+Math.random()*2};
+}
+function townDrawDiamond(ctx,cx,cy,w,h,fill,stroke){
+ ctx.beginPath();ctx.moveTo(cx,cy-h/2);ctx.lineTo(cx+w/2,cy);ctx.lineTo(cx,cy+h/2);ctx.lineTo(cx-w/2,cy);ctx.closePath();
+ if(fill){ctx.fillStyle=fill;ctx.fill()}
+ if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke()}
+}
+function townDraw(now,dt){
+ const ctx=townCtx,canvas=townCanvas;
+ if(!ctx||!canvas)return;
+ const stage=canvas.parentElement;
+ const cssW=stage.clientWidth,cssH=Math.max(320,Math.min(560,Math.round(cssW*0.92)));
+ const dpr=Math.min(2,window.devicePixelRatio||1);
+ if(canvas.width!==Math.round(cssW*dpr)||canvas.height!==Math.round(cssH*dpr)){
+  canvas.width=Math.round(cssW*dpr);canvas.height=Math.round(cssH*dpr);
+  canvas.style.height=cssH+'px';townCam.fitDone=false;
+ }
+ const land=townLand(),phase=townDayPhase();
+ if(!townCam.fitDone){
+  const worldW=land*TOWN_TILE_W,worldH=land*TOWN_TILE_H+150;
+  townCam.zoom=Math.min(cssW/worldW,cssH/worldH)*0.98;
+  townCam.x=cssW/2;townCam.y=cssH/2-(land*TOWN_TILE_H/2)*townCam.zoom+30*townCam.zoom;
+  townCam.fitDone=true;
+ }
+ ctx.setTransform(dpr,0,0,dpr,0,0);
+ /* 空 */
+ const sky=ctx.createLinearGradient(0,0,0,cssH);
+ if(phase==='day'){sky.addColorStop(0,'#aee3ff');sky.addColorStop(0.6,'#e6f7ff');sky.addColorStop(1,'#fff6e8')}
+ else if(phase==='sunset'){sky.addColorStop(0,'#7d6bb8');sky.addColorStop(0.55,'#f2a0b5');sky.addColorStop(1,'#ffd9a0')}
+ else{sky.addColorStop(0,'#141b3d');sky.addColorStop(0.6,'#27356b');sky.addColorStop(1,'#3d4a7a')}
+ ctx.fillStyle=sky;ctx.fillRect(0,0,cssW,cssH);
+ /* 星・雲・太陽月 */
+ const tSec=now/1000;
+ if(phase==='night'){
+  ctx.fillStyle='#ffffff';
+  for(let i=0;i<70;i++){
+   const x=(i*97.3)%cssW,y=(i*57.7)%(cssH*0.55);
+   ctx.globalAlpha=0.35+0.55*Math.abs(Math.sin(tSec*0.8+i));
+   ctx.fillRect(x,y,2,2);
+  }
+  ctx.globalAlpha=1;
+  ctx.beginPath();ctx.arc(cssW-52,48,20,0,6.29);ctx.fillStyle='#fdf6d8';ctx.fill();
+  ctx.beginPath();ctx.arc(cssW-62,42,17,0,6.29);ctx.fillStyle='#1a2350';ctx.fill();
+ }else{
+  ctx.beginPath();ctx.arc(cssW-56,52,24,0,6.29);
+  ctx.fillStyle=phase==='sunset'?'#ffb36b':'#ffe98a';ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.85)';
+  for(let i=0;i<4;i++){
+   const cx=((i*230+tSec*(6+i*2))%(cssW+180))-90,cy=34+i*30;
+   ctx.beginPath();ctx.ellipse(cx,cy,42,13,0,0,6.29);ctx.ellipse(cx+26,cy+4,30,10,0,0,6.29);ctx.fill();
+  }
+ }
+ /* 遠景の丘 */
+ ctx.fillStyle=phase==='night'?'#22305c':phase==='sunset'?'#8a7bb8':'#b7e3c0';
+ ctx.beginPath();ctx.moveTo(0,cssH*0.42);
+ for(let x=0;x<=cssW;x+=40)ctx.lineTo(x,cssH*0.42-Math.sin(x*0.012+1.3)*26-14);
+ ctx.lineTo(cssW,cssH);ctx.lineTo(0,cssH);ctx.closePath();ctx.fill();
+
+ ctx.save();
+ ctx.translate(townCam.x,townCam.y);ctx.scale(townCam.zoom,townCam.zoom);
+ const t=townState(),roads=new Set(t.roads);
+ /* 地面 */
+ for(let x=0;x<land;x++)for(let y=0;y<land;y++){
+  const [cx,cy]=townIso(x+0.5,y+0.5);
+  const isRoad=roads.has(x+','+y);
+  let fill;
+  if(isRoad)fill=(x+y)%2?'#e8dcc8':'#dfd0b4';
+  else fill=(x+y)%2?'#8fd694':'#7ccb84';
+  if(phase==='night')fill=isRoad?'#5d5a6e':(x+y)%2?'#2e5d46':'#28513d';
+  else if(phase==='sunset')fill=isRoad?'#e8c9a8':(x+y)%2?'#93cf8a':'#82c47e';
+  townDrawDiamond(ctx,cx,cy,TOWN_TILE_W,TOWN_TILE_H,fill,'rgba(255,255,255,0.18)');
+  if(isRoad){ctx.fillStyle='rgba(160,130,90,0.35)';ctx.beginPath();ctx.ellipse(cx,cy,7,3.5,0,0,6.29);ctx.fill()}
+ }
+ /* 配置ゴーストの足元 */
+ if(townPlacing){
+  const c=TOWN_CATALOG[townPlacing.type];
+  for(let dx=0;dx<c.size;dx++)for(let dy=0;dy<c.size;dy++){
+   const [cx,cy]=townIso(townPlacing.x+dx+0.5,townPlacing.y+dy+0.5);
+   townDrawDiamond(ctx,cx,cy,TOWN_TILE_W,TOWN_TILE_H,townPlacing.valid?'rgba(90,255,150,0.45)':'rgba(255,70,70,0.5)','rgba(255,255,255,0.8)');
+  }
+ }
+ /* オブジェクト＋住民を奥行き順に */
+ const drawables=[];
+ for(const o of t.objects){
+  if(townPlacing&&townPlacing.moveId===o.id)continue;
+  const c=TOWN_CATALOG[o.type];
+  drawables.push({depth:o.x+o.y+c.size,kind:'obj',o});
+ }
+ if(townPlacing){
+  const c=TOWN_CATALOG[townPlacing.type];
+  drawables.push({depth:townPlacing.x+townPlacing.y+c.size+0.01,kind:'ghost'});
+ }
+ for(const w of townResidents)drawables.push({depth:w.gx+w.gy,kind:'resident',w});
+ for(const d of townDrops)drawables.push({depth:d.gx+d.gy-0.01,kind:'drop',d});
+ drawables.sort((a,b)=>a.depth-b.depth);
+ for(const item of drawables){
+  if(item.kind==='obj')townDrawObject(ctx,item.o,now,1);
+  else if(item.kind==='ghost'){
+   const c=TOWN_CATALOG[townPlacing.type];
+   townDrawObject(ctx,{type:townPlacing.type,x:townPlacing.x,y:townPlacing.y,lv:1,readyAt:0},now,0.65);
+  }
+  else if(item.kind==='resident')townDrawResident(ctx,item.w,now);
+  else if(item.kind==='drop'){
+   const d=item.d,[cx,cy]=townIso(d.gx,d.gy);
+   const bob=Math.sin(now/280+d.gx)*3;
+   ctx.beginPath();ctx.ellipse(cx,cy+2,10,4,0,0,6.29);ctx.fillStyle='rgba(0,0,0,0.18)';ctx.fill();
+   ctx.font='17px sans-serif';ctx.textAlign='center';
+   ctx.fillText(d.kind==='shard'?'💎':'🪙',cx,cy-6+bob);
+  }
+ }
+ /* 夜の光 */
+ if(phase==='night'||phase==='sunset'){
+  const strength=phase==='night'?1:0.45;
+  for(const o of t.objects){
+   if(!townIsReady(o))continue;
+   const c=TOWN_CATALOG[o.type];
+   const [cx,cy]=townIso(o.x+c.size/2,o.y+c.size/2);
+   if(o.type==='lamp'){
+    const g=ctx.createRadialGradient(cx,cy-52,2,cx,cy-52,64);
+    g.addColorStop(0,'rgba(255,214,120,'+(0.75*strength)+')');g.addColorStop(1,'rgba(255,214,120,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy-52,64,0,6.29);ctx.fill();
+    ctx.beginPath();ctx.arc(cx,cy-52,5,0,6.29);ctx.fillStyle='rgba(255,230,160,'+strength+')';ctx.fill();
+   }else if(c.kind==='building'&&o.type!=='park'&&o.type!=='plaza'){
+    ctx.fillStyle='rgba(255,220,140,'+(0.9*strength)+')';
+    const wy=cy-38-Math.sin(o.x*7+o.y)*4;
+    ctx.fillRect(cx-16,wy,7,9);ctx.fillRect(cx+9,wy+5,7,9);
+    const g=ctx.createRadialGradient(cx,cy-34,2,cx,cy-34,54);
+    g.addColorStop(0,'rgba(255,214,120,'+(0.28*strength)+')');g.addColorStop(1,'rgba(255,214,120,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy-34,54,0,6.29);ctx.fill();
+   }
+  }
+ }
+ /* 粒子 */
+ if(townParticles.length<26&&Math.random()<0.25)townParticles.push(townMakeParticle(false));
+ townParticles=townParticles.filter(p=>p.life>0);
+ for(const p of townParticles){
+  p.life-=dt;p.gx+=p.vx*dt;p.gy+=p.vy*dt;p.z+=p.vz*dt;
+  if(p.z<0)p.z=0;
+  const [cx,cy]=townIso(p.gx,p.gy);
+  ctx.beginPath();ctx.arc(cx,cy-p.z*26,p.size,0,6.29);
+  ctx.fillStyle=phase==='night'?'rgba(190,255,170,0.85)':'hsla('+p.hue+',85%,72%,0.8)';
+  ctx.fill();
+ }
+ /* 吹き出し */
+ if(townBubble&&Date.now()<townBubble.until){
+  const w=townResidents.find(r=>r.id===townBubble.residentId);
+  if(w){
+   const [cx,cy]=townIso(w.gx,w.gy);
+   ctx.font='bold 13px sans-serif';
+   const tw=ctx.measureText(townBubble.text).width+22;
+   const bx=cx-tw/2,by=cy-96;
+   ctx.fillStyle='rgba(255,255,255,0.96)';
+   ctx.strokeStyle='rgba(190,130,180,0.7)';ctx.lineWidth=1.5;
+   ctx.beginPath();
+   if(ctx.roundRect)ctx.roundRect(bx,by,tw,30,14);else ctx.rect(bx,by,tw,30);
+   ctx.fill();ctx.stroke();
+   ctx.beginPath();ctx.moveTo(cx-6,by+29);ctx.lineTo(cx+6,by+29);ctx.lineTo(cx,by+38);ctx.closePath();ctx.fill();
+   ctx.fillStyle='#6b4a72';ctx.textAlign='center';ctx.fillText(townBubble.text,cx,by+20);
+  }
+ }
+ ctx.restore();
+}
+function townDrawObject(ctx,o,now,alpha){
+ const c=TOWN_CATALOG[o.type];if(!c)return;
+ const [cx,cy]=townIso(o.x+c.size/2,o.y+c.size/2);
+ const ready=townIsReady(o);
+ ctx.save();ctx.globalAlpha=alpha;
+ /* 影 */
+ ctx.beginPath();ctx.ellipse(cx,cy+4,TOWN_TILE_W*c.size*0.42,TOWN_TILE_H*c.size*0.42,0,0,6.29);
+ ctx.fillStyle='rgba(40,70,40,0.20)';ctx.fill();
+ const spriteKey=ready?o.type:'construction';
+ const img=townSprites&&townSprites[spriteKey];
+ let w=TOWN_TILE_W*c.size*(c.kind==='building'?1.18:0.92);
+ if(img&&img.complete&&img.naturalWidth){
+  let h=w*img.naturalHeight/img.naturalWidth;
+  const maxH=c.kind==='building'?170:108;
+  if(h>maxH){w*=maxH/h;h=maxH}
+  const sway=o.type==='tree'?Math.sin(now/900+o.x*2+o.y)*0.012:0;
+  ctx.translate(cx,cy+TOWN_TILE_H*c.size*0.32);
+  ctx.rotate(sway);
+  ctx.drawImage(img,-w/2,-h,w,h);
+  ctx.rotate(-sway);ctx.translate(-cx,-(cy+TOWN_TILE_H*c.size*0.32));
+ }else{
+  ctx.font=(c.kind==='building'?64:40)+'px sans-serif';ctx.textAlign='center';
+  ctx.fillText(ready?c.icon:'🚧',cx,cy-16);
+ }
+ if(!ready){
+  const total=Math.max(1,(o.readyAt-(o.startedAt||o.readyAt-180000))/1000);
+  const remain=Math.max(0,(o.readyAt-Date.now())/1000);
+  const bw=76,bx=cx-bw/2,by=cy-TOWN_TILE_H*c.size-58;
+  ctx.fillStyle='rgba(255,255,255,0.92)';
+  ctx.beginPath();if(ctx.roundRect)ctx.roundRect(bx,by,bw,20,9);else ctx.rect(bx,by,bw,20);ctx.fill();
+  ctx.fillStyle='#f2a03d';
+  const ratio=Math.max(0,Math.min(1,1-remain/total));
+  if(ratio>0){ctx.beginPath();if(ctx.roundRect)ctx.roundRect(bx+2,by+12,(bw-4)*ratio,6,3);else ctx.rect(bx+2,by+12,(bw-4)*ratio,6);ctx.fill()}
+  ctx.fillStyle='#7a4a20';ctx.font='bold 11px sans-serif';ctx.textAlign='center';
+  ctx.fillText('🚧 あと'+Math.floor(remain/60)+'分'+String(Math.floor(remain%60)).padStart(2,'0')+'秒',cx,by+11);
+ }
+ if(townSelected===o.id){
+  townDrawDiamond(ctx,cx,cy,TOWN_TILE_W*c.size,TOWN_TILE_H*c.size,null,'rgba(255,120,190,0.95)');
+ }
+ ctx.restore();
+}
+function townDrawResident(ctx,w,now){
+ const [cx,cy]=townIso(w.gx,w.gy);
+ const moving=w.path.length>0;
+ const bob=moving?Math.abs(Math.sin(w.phase))*4:Math.sin(now/700+w.phase)*1.2;
+ ctx.beginPath();ctx.ellipse(cx,cy+3,15,6,0,0,6.29);ctx.fillStyle='rgba(40,70,40,0.22)';ctx.fill();
+ const r=21,iy=cy-24-bob;
+ ctx.save();
+ ctx.beginPath();ctx.arc(cx,iy,r,0,6.29);ctx.closePath();
+ ctx.fillStyle='#fff5fa';ctx.fill();
+ ctx.clip();
+ if(w.img&&w.img.complete&&w.img.naturalWidth){
+  ctx.translate(cx,iy);ctx.scale(w.flip,1);
+  ctx.drawImage(w.img,-r,-r,r*2,r*2);
+ }else{
+  ctx.font='26px sans-serif';ctx.textAlign='center';ctx.fillText('🩲',cx,iy+9);
+ }
+ ctx.restore();
+ ctx.beginPath();ctx.arc(cx,iy,r,0,6.29);
+ ctx.strokeStyle='rgba(255,255,255,0.95)';ctx.lineWidth=2.5;ctx.stroke();
+ if(w.sleeping){
+  ctx.font='bold 14px sans-serif';ctx.fillStyle='rgba(220,230,255,0.95)';ctx.textAlign='left';
+  const zz=1+Math.floor(now/900+w.phase)%3;
+  ctx.fillText('Z'.repeat(zz),cx+16,iy-14-Math.sin(now/500)*2);
+ }
+}
+
+
+/* ---------- 入力 ---------- */
+function townBindPointer(){
+ const canvas=townCanvas;
+ canvas.style.touchAction='none';
+ const pointers=new Map();
+ canvas.addEventListener('pointerdown',e=>{
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId,[e.clientX,e.clientY]);
+  townPointer.down=true;townPointer.moved=false;
+  townPointer.startX=townPointer.lastX=e.clientX;
+  townPointer.startY=townPointer.lastY=e.clientY;
+  if(pointers.size===2){
+   const [a,b]=[...pointers.values()];
+   townPointer.pinchDist=Math.hypot(a[0]-b[0],a[1]-b[1]);
+  }
+  if(townTab==='road'&&!townPlacing)townRoadPaint(e.clientX,e.clientY);
+ });
+ canvas.addEventListener('pointermove',e=>{
+  if(!pointers.has(e.pointerId))return;
+  pointers.set(e.pointerId,[e.clientX,e.clientY]);
+  if(pointers.size===2){
+   const [a,b]=[...pointers.values()];
+   const d=Math.hypot(a[0]-b[0],a[1]-b[1]);
+   if(townPointer.pinchDist>0){
+    const rect=canvas.getBoundingClientRect();
+    const mx=(a[0]+b[0])/2-rect.left,my=(a[1]+b[1])/2-rect.top;
+    townZoomAt(mx,my,d/townPointer.pinchDist);
+   }
+   townPointer.pinchDist=d;townPointer.moved=true;
+   return;
+  }
+  const dx=e.clientX-townPointer.lastX,dy=e.clientY-townPointer.lastY;
+  if(Math.hypot(e.clientX-townPointer.startX,e.clientY-townPointer.startY)>7)townPointer.moved=true;
+  if(townPointer.moved&&townTab!=='road'){
+   townCam.x+=dx;townCam.y+=dy;
+  }
+  if(townTab==='road'&&townPointer.moved)townRoadPaint(e.clientX,e.clientY);
+  townPointer.lastX=e.clientX;townPointer.lastY=e.clientY;
+ });
+ const up=e=>{
+  const wasTap=townPointer.down&&!townPointer.moved&&pointers.size===1;
+  pointers.delete(e.pointerId);
+  if(pointers.size===0)townPointer.down=false;
+  townPointer.pinchDist=0;
+  if(wasTap)townTap(e.clientX,e.clientY);
+ };
+ canvas.addEventListener('pointerup',up);
+ canvas.addEventListener('pointercancel',up);
+ canvas.addEventListener('wheel',e=>{
+  e.preventDefault();
+  const rect=canvas.getBoundingClientRect();
+  townZoomAt(e.clientX-rect.left,e.clientY-rect.top,e.deltaY<0?1.12:0.89);
+ },{passive:false});
+}
+function townZoomAt(mx,my,factor){
+ const nz=Math.max(0.35,Math.min(2.6,townCam.zoom*factor));
+ const ratio=nz/townCam.zoom;
+ townCam.x=mx-(mx-townCam.x)*ratio;
+ townCam.y=my-(my-townCam.y)*ratio;
+ townCam.zoom=nz;
+}
+function townRoadPaint(px,py){
+ const [gx,gy]=townScreenToGrid(px,py);
+ const x=Math.floor(gx),y=Math.floor(gy),land=townLand();
+ if(x<0||y<0||x>=land||y>=land)return;
+ const t=townState(),key=x+','+y;
+ if(townRoadMode==='paint'){
+  if(t.roads.includes(key))return;
+  if((Number(state.coins)||0)<TOWN_ROAD_COST)return;
+  state.coins-=TOWN_ROAD_COST;t.roads.push(key);
+ }else{
+  const i=t.roads.indexOf(key);if(i<0)return;
+  t.roads.splice(i,1);
+  state.coins=(Number(state.coins)||0)+Math.floor(TOWN_ROAD_COST/2);
+ }
+ townSave();save();render();townCheckRank();townRenderHud();
+}
+function townTap(px,py){
+ const [gx,gy]=townScreenToGrid(px,py);
+ if(townPlacing){
+  const c=TOWN_CATALOG[townPlacing.type];
+  townPlacing.x=Math.max(0,Math.min(townLand()-c.size,Math.round(gx-c.size/2)));
+  townPlacing.y=Math.max(0,Math.min(townLand()-c.size,Math.round(gy-c.size/2)));
+  townPlacing.valid=townCanPlace(townPlacing.type,townPlacing.x,townPlacing.y,townPlacing.moveId);
+  townUpdatePlaceBar();
+  if(typeof playSfx==='function')playSfx('tap');
+  return;
+ }
+ if(townTab==='road')return; // pointerdownで処理済み
+ /* 落とし物 */
+ for(let i=townDrops.length-1;i>=0;i--){
+  const d=townDrops[i];
+  if(Math.hypot(d.gx-gx,d.gy-gy)<0.75){
+   townDrops.splice(i,1);
+   if(d.kind==='shard')state.sparkShards=(Number(state.sparkShards)||0)+d.amount;
+   else state.coins=(Number(state.coins)||0)+d.amount;
+   save();render();
+   if(typeof showStackedToast==='function')showStackedToast('<span>'+(d.kind==='shard'?'💎':'🪙')+'</span><b>落とし物を拾ったよ</b><strong>+'+d.amount+(d.kind==='shard'?' きらめき欠片':' コイン')+'</strong><i>🏘️</i>');
+   if(typeof playSfx==='function')playSfx('coin');
+   return;
+  }
+ }
+ /* 住民 */
+ let best=null,bestD=0.85;
+ for(const w of townResidents){
+  const d=Math.hypot(w.gx-gx,(w.gy-gy)*1.6);
+  if(d<bestD){bestD=d;best=w}
+ }
+ if(best){
+  const it=items.find(x=>String(x.id)===best.id);
+  const t=townState();
+  let pool=[...TOWN_LINES[townDayPhase()],...TOWN_LINES[townSeason()]];
+  if(it&&(it.rarity==='LR'||it.rarity==='UR'))pool.push(...TOWN_LINES.rare);
+  if(t.objects.some(o=>o.type==='park'))pool.push(...TOWN_LINES.park);
+  if(t.objects.some(o=>o.type==='cafe'))pool.push(...TOWN_LINES.cafe);
+  if(t.objects.some(o=>o.type==='plaza'))pool.push(...TOWN_LINES.plaza);
+  townBubble={residentId:best.id,text:pool[Math.floor(Math.random()*pool.length)],until:Date.now()+3400};
+  best.wait=Math.max(best.wait,2.2);
+  if(typeof playSfx==='function')playSfx('tap');
+  return;
+ }
+ /* オブジェクト */
+ const t=townState();
+ const hit=[...t.objects].sort((a,b)=>(b.x+b.y)-(a.x+a.y)).find(o=>{
+  const c=TOWN_CATALOG[o.type];
+  return gx>=o.x-0.15&&gx<o.x+c.size+0.15&&gy>=o.y-0.15&&gy<o.y+c.size+0.15;
+ });
+ townSelectObject(hit?hit.id:null);
+ if(hit&&typeof playSfx==='function')playSfx('tap');
+}
+/* ---------- ループ・開閉 ---------- */
+let townWasConstructing=new Set();
+function townCheckConstruction(){
+ const t=townState();
+ for(const o of t.objects){
+  if(o.readyAt&&Date.now()>=o.readyAt&&townWasConstructing.has(o.id)){
+   townWasConstructing.delete(o.id);
+   const c=TOWN_CATALOG[o.type];
+   if(typeof showStackedToast==='function')showStackedToast('<span>'+c.icon+'</span><b>'+c.name+'が完成したよ！</b><strong>Lv.'+(o.lv||1)+'</strong><i>🎉</i>');
+   if(typeof playSfx==='function')playSfx('jackpot');
+   if(townSelected===o.id)townSelectObject(o.id);
+   townRenderHud();townSyncWalkers();
+  }else if(o.readyAt&&Date.now()<o.readyAt){
+   townWasConstructing.add(o.id);
+  }
+ }
+}
+function townLoop(ts){
+ townRaf=requestAnimationFrame(townLoop);
+ const sec=document.getElementById('town-section');
+ if(!sec||sec.classList.contains('mode-hidden')||document.visibilityState!=='visible'){townLastTs=ts;return}
+ const dt=Math.min(0.05,(ts-townLastTs)/1000||0.016);
+ townLastTs=ts;
+ townUpdateWalkers(dt);
+ townCheckConstruction();
+ townDraw(ts,dt);
+}
+function townOpen(){
+ townBuildUi();
+ townState();townCheckRank();townCafeTick();townSyncWalkers();
+ townLoadSprites(()=>{townRenderPanel()});
+ townRenderPanel();
+ if(!townRaf)townRaf=requestAnimationFrame(townLoop);
+ if(typeof setBgmScene==='function')setBgmScene('town');
+}
+/* ---------- 初期化フック ---------- */
+if(typeof BGM_SCENES!=='undefined')BGM_SCENES.town='bgm-data-town.js';
+const townNav=document.getElementById('nav-town');
+if(townNav){
+ townNav.addEventListener('click',()=>{
+  if(window.showPantsMode)window.showPantsMode('town');
+  townOpen();
+ });
+}
+document.querySelectorAll('.menu-tab').forEach(b=>{
+ if(b.id==='nav-town')return;
+ b.addEventListener('click',()=>{
+  if(typeof bgmScene!=='undefined'&&bgmScene==='town'&&typeof setBgmScene==='function')setBgmScene('home');
+ });
+});
+window.PANTS_TOWN={open:townOpen,state:townState,points:townPoints,rank:townCheckRank};
 })();
