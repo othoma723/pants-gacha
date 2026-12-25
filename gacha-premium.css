@@ -597,3 +597,16 @@ body.perf-boot .app-shell *{animation-play-state:paused!important}
 /* 実3D版 (cache town3): WebGLキャンバス＋2Dオーバーレイ */
 #town-gl-canvas{display:none;width:100%;position:absolute;inset:0;pointer-events:none}
 #town-canvas{position:relative;z-index:1}
+
+/* タウン第2弾 (cache town4): 写真モード・模様替え・機嫌 */
+.town-photo-btn{position:absolute;left:10px;top:10px;z-index:3;width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,0.92);font-size:20px;cursor:pointer;box-shadow:0 4px 14px #7a4a9e33}
+.town-photo-btn:active{transform:scale(.93)}
+.town-photo-modal{position:fixed;inset:0;z-index:60;background:rgba(40,20,50,0.72);display:flex;align-items:center;justify-content:center;padding:18px}
+.town-photo-modal.hidden{display:none}
+.town-photo-card{background:#fff;border-radius:20px;padding:14px;max-width:min(92vw,460px);max-height:92vh;overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,0.35)}
+.town-photo-card img{width:100%;border-radius:12px;display:block}
+.town-photo-actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.town-photo-actions a,.town-photo-actions button{flex:1;text-align:center;padding:11px 8px;border:0;border-radius:999px;background:linear-gradient(130deg,#f278bd,#a97ce0);color:#fff;font-weight:800;font-size:14px;cursor:pointer;text-decoration:none}
+.town-photo-actions button:last-child{background:#efe6f4;color:#714674}
+.town-style-title{margin:14px 2px 8px;color:#714674;font-size:15px}
+.town-card.selected{outline:3px solid #f278bd;outline-offset:-3px}
