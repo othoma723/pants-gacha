@@ -330,7 +330,7 @@ function showStackedToast(html){
   const toast=document.createElement('div');
   toast.className='secret-code-toast';
   const existing=document.querySelectorAll('.secret-code-toast').length;
-  toast.style.top=(24+existing*64)+'px';
+  toast.style.top='calc(env(safe-area-inset-top, 0px) + '+(8+existing*40)+'px)';
   toast.innerHTML=html;
   document.body.append(toast);
   setTimeout(()=>toast.remove(),4200);
