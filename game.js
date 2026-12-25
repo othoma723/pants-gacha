@@ -1728,7 +1728,7 @@ renderGrid();
  if(resetBtn)resetBtn.onclick=()=>showStep(1);
 })();
 
-/* ===== パンツの街・タウン機能 第3弾＋外エリア作り込み (cache town5) =====
+/* ===== パンツの街・タウン機能 第4弾 新建物6種＋新装飾3種＋外景色GLB (cache town6) =====
    クォータービュー箱庭。描画はThree.js (WebGL) の実3D。
    建物・装飾はBlenderモデルをGLB化し town-models.js にbase64埋め込み、
    Three.js本体 (town-three.js / town-gltf.js) と合わせてタウン初回表示時に遅延読み込み。
@@ -1736,7 +1736,7 @@ renderGrid();
    このレイヤーの定数はレイヤー内でのみ使う（init()は既に実行済みのためTDZ問題なし）。 */
 (function(){
 'use strict';
-const TOWN_CACHE='town5';
+const TOWN_CACHE='town6';
 const TOWN_CATALOG={
  house:   {name:'パンツハウス',icon:'🏠',kind:'building',size:2,cost:300, buildSec:120,rank:1,desc:'住民枠+3'},
  laundry: {name:'洗濯屋',      icon:'🧺',kind:'building',size:2,cost:500, buildSec:180,rank:1,desc:'放置収入+1/時（Lvごとに）'},
@@ -1744,11 +1744,20 @@ const TOWN_CATALOG={
  park:    {name:'公園',        icon:'🌳',kind:'building',size:2,cost:450, buildSec:180,rank:1,desc:'住民の機嫌UP・落とし物が増える'},
  shop:    {name:'雑貨屋',      icon:'🏪',kind:'building',size:2,cost:800, buildSec:300,rank:2,desc:'きらめき欠片のお得な交換'},
  plaza:   {name:'広場',        icon:'⛲',kind:'building',size:2,cost:1000,buildSec:300,rank:3,desc:'お祭りイベントの舞台'},
+ bakery:  {name:'パン屋',      icon:'🥐',kind:'building',size:2,cost:700, buildSec:240,rank:2,desc:'焼きたての香りで住民の機嫌UP'},
+ florist: {name:'花屋',        icon:'💐',kind:'building',size:2,cost:650, buildSec:210,rank:2,desc:'花の香りで街が華やかに・機嫌UP'},
+ library: {name:'図書館',      icon:'📚',kind:'building',size:2,cost:950, buildSec:300,rank:3,desc:'仲良し度と愛着度が上がりやすい'},
+ post:    {name:'郵便局',      icon:'📮',kind:'building',size:2,cost:850, buildSec:270,rank:3,desc:'お願いクエストの報酬アップ'},
+ onsen:   {name:'温泉',        icon:'♨️',kind:'building',size:2,cost:1400,buildSec:360,rank:4,desc:'住民の機嫌が大きく回復'},
+ observatory:{name:'展望台',   icon:'🔭',kind:'building',size:2,cost:1600,buildSec:360,rank:4,desc:'夜の落とし物できらめき欠片が出やすい'},
  tree:    {name:'木',          icon:'🌲',kind:'decor',size:1,cost:60, buildSec:0,rank:1,desc:'街に緑を'},
  bench:   {name:'ベンチ',      icon:'🪑',kind:'decor',size:1,cost:80, buildSec:0,rank:1,desc:'住民が集まる'},
  flowers: {name:'花壇',        icon:'🌸',kind:'decor',size:1,cost:70, buildSec:0,rank:1,desc:'季節の花'},
  lamp:    {name:'街灯',        icon:'🏮',kind:'decor',size:1,cost:120,buildSec:0,rank:2,desc:'夜に光る'},
  fence:   {name:'柵',          icon:'🚧',kind:'decor',size:1,cost:40, buildSec:0,rank:2,desc:'お庭の仕切り'},
+ arch:    {name:'フラワーアーチ',icon:'🌸',kind:'decor',size:1,cost:180,buildSec:0,rank:2,desc:'くぐると機嫌UP'},
+ signpost:{name:'道しるべ',    icon:'🪧',kind:'decor',size:1,cost:90, buildSec:0,rank:1,desc:'街の道しるべ'},
+ pond:    {name:'小さな池',    icon:'🪷',kind:'decor',size:1,cost:220,buildSec:0,rank:3,desc:'水辺でほっと一息'},
  xmas_tree:{name:'クリスマスツリー',icon:'🎄',kind:'decor',size:1,cost:250,buildSec:0,rank:1,desc:'期間限定・イルミネーション付き',season:'xmas'},
  kadomatsu:{name:'門松',        icon:'🎍',kind:'decor',size:1,cost:150,buildSec:0,rank:1,desc:'期間限定・新年の飾り',season:'xmas'},
  snowman: {name:'雪だるま',    icon:'⛄',kind:'decor',size:1,cost:200,buildSec:0,rank:1,desc:'期間限定・冬の友達',season:'xmas'},
@@ -1756,6 +1765,13 @@ const TOWN_CATALOG={
  chochin: {name:'提灯',        icon:'🏮',kind:'decor',size:1,cost:150,buildSec:0,rank:1,desc:'期間限定・夏祭りの灯り',season:'summer'},
  pumpkin: {name:'かぼちゃランタン',icon:'🎃',kind:'decor',size:1,cost:150,buildSec:0,rank:1,desc:'期間限定・ハロウィン',season:'halloween'}
 };
+/* town6 新建物・新装飾の効果定数（レイヤー先頭に置きTDZ回避）。
+   機嫌スポット: 近くにいる住民の機嫌上昇/分（建物はLvごとに+0.4、複数あっても最大値のみ＋公園等と合算上限8/分）。
+   図書館: 仲良し度倍率=1+0.2×Lv合計（上限2倍）。郵便局: クエスト報酬倍率=1+0.2×Lv合計（上限2倍）。
+   展望台: 夜の落とし物の欠片確率+0.08×Lv合計（上限+0.30）、欠片量+ceil(Lv合計/2)（上限+3）。 */
+const TOWN_NEW_BUILDINGS=['bakery','florist','library','post','onsen','observatory'];
+const TOWN_NEW_DECOR=['arch','signpost','pond'];
+const TOWN_MOOD_SPOTS={bakery:3,florist:3,onsen:7,arch:2.5,pond:2.5};
 /* 季節装飾: 期間中は街の四隅に自動で飾りが現れ、装飾タブにも期間限定アイテムが並ぶ。
    期間が終わると自動装飾は消えて通常の街に戻る（購入済みアイテムは記念に残る）。 */
 const TOWN_SEASONS=[
@@ -1889,6 +1905,37 @@ function townAvgMood(){
  return t.residents.reduce((n,id)=>n+townMoodOf(id),0)/t.residents.length;
 }
 function townMoodFace(v){return v>=85?'😍':v>=70?'😊':v>=55?'🙂':v>=40?'😐':'😢'}
+/* ---------- town6 効果ヘルパー ---------- */
+function townReadyLvSum(type){
+ return townState().objects.filter(o=>o.type===type&&townIsReady(o))
+  .reduce((n,o)=>n+Math.max(1,o.lv||1),0);
+}
+function townMoodSpotRate(w){
+ let best=0,nearOnsen=false;
+ for(const o of townState().objects){
+  const base=TOWN_MOOD_SPOTS[o.type];
+  if(!base||!townIsReady(o))continue;
+  const c=TOWN_CATALOG[o.type],size=c?c.size:1;
+  const d=Math.hypot(w.gx-(o.x+size/2),w.gy-(o.y+size/2));
+  if(d>(size>=2?2.6:1.8))continue;
+  const rate=base+(size>=2?0.4*(Math.max(1,o.lv||1)-1):0);
+  if(rate>best)best=rate;
+  if(o.type==='onsen')nearOnsen=true;
+ }
+ return {rate:best,nearOnsen};
+}
+function townOnsenNightRate(){
+ const lv=townReadyLvSum('onsen');
+ return lv?Math.min(2.4,0.8+0.4*lv):0; /* 夜、全住民が少しずつ回復（Lv1で+1.2/分） */
+}
+function townLibraryMult(){return Math.min(2,1+0.2*townReadyLvSum('library'))}
+function townPostMult(){return Math.min(2,1+0.2*townReadyLvSum('post'))}
+function townQuestReward(def){return Math.round(def.reward*townPostMult())}
+function townObservatoryBonus(phase){
+ if(phase!=='night')return {prob:0,extra:0};
+ const lv=townReadyLvSum('observatory');
+ return {prob:Math.min(0.3,0.08*lv),extra:lv?Math.min(3,Math.ceil(lv/2)):0};
+}
 let townMoodAcc=0,townMoodSaveAcc=0;
 function townMoodTick(dt){
  townMoodAcc+=dt;
@@ -1896,21 +1943,24 @@ function townMoodTick(dt){
  const step=townMoodAcc;townMoodAcc=0;
  const t=townState(),phase=townDayPhase();
  const nice=t.objects.filter(o=>townIsReady(o)&&['park','cafe','plaza'].includes(o.type));
- const decor=t.objects.filter(o=>townIsReady(o)&&TOWN_CATALOG[o.type]&&TOWN_CATALOG[o.type].kind==='decor');
+ const decor=t.objects.filter(o=>townIsReady(o)&&TOWN_CATALOG[o.type]&&TOWN_CATALOG[o.type].kind==='decor'&&!TOWN_MOOD_SPOTS[o.type]);
  const season=townCurrentSeason();
+ const onsenNight=townOnsenNightRate();
  let changed=false;
  for(const w of townResidents){
   let rate=0; /* 1分あたりの増減 */
   const nearNice=nice.some(o=>Math.hypot(w.gx-(o.x+1),w.gy-(o.y+1))<=2.6);
   const nearDecor=decor.some(o=>Math.hypot(w.gx-(o.x+0.5),w.gy-(o.y+0.5))<=1.8);
-  if(nearNice)rate+=4;
+  const spot=townMoodSpotRate(w); /* パン屋・花屋・温泉・アーチ・池の近く */
+  const prox=Math.min(8,(nearNice?4:0)+spot.rate);
+  if(prox>0)rate+=prox;
   else if(nearDecor)rate+=2;
   if(season)rate+=0.8;
   const wth=townWeather();
   if(wth==='sunny')rate+=0.7;else if(wth==='rain')rate-=0.8;else if(wth==='snow')rate+=0.3;
   if(townDistrict().id==='forest')rate+=0.6;
   if(w.sleeping)rate+=2;
-  else if(phase==='night')rate-=2;
+  else if(phase==='night')rate+=spot.nearOnsen?0:(onsenNight||-2); /* 温泉があれば夜も回復 */
   const cur=townMoodOf(w.id);
   if(rate===0)rate=(55-cur)*0.02; /* 何もないと55へ緩やかに戻る */
   const next=Math.max(0,Math.min(100,cur+rate*step/60));
@@ -2454,19 +2504,24 @@ function townParkEventTick(){
  if(!t.parkEvent.nextAt){t.parkEvent.nextAt=Date.now()+90000;townSave();return}
  if(Date.now()>=t.parkEvent.nextAt)townStartParkEvent(park,false);
 }
-/* カフェ効果: 時間経過で住民の愛着度アップ */
+/* カフェ・図書館効果: 時間経過で住民の愛着度アップ。
+   図書館単体でも愛着度が上がり（Lv合計×0.7）、カフェと両方あると相乗1.2倍。 */
 function townCafeTick(){
  const t=townState();
- const cafes=t.objects.filter(o=>o.type==='cafe'&&townIsReady(o));
- if(!cafes.length||!t.residents.length){t.lastCafeAt=Date.now();return}
+ const cafeLv=townReadyLvSum('cafe'),libLv=townReadyLvSum('library');
+ if((!cafeLv&&!libLv)||!t.residents.length){t.lastCafeAt=Date.now();return}
  const hours=Math.floor((Date.now()-(t.lastCafeAt||Date.now()))/3600000);
  if(hours<1)return;
- const pts=Math.max(1,Math.round(Math.min(24,hours)*cafes.reduce((n,o)=>n+(o.lv||1),0)*(0.8+townAvgMood()/250)));
+ const source=cafeLv+libLv*0.7;
+ const synergy=(cafeLv&&libLv)?1.2:1;
+ const pts=Math.max(1,Math.round(Math.min(24,hours)*source*(0.8+townAvgMood()/250)*synergy));
  state.affection=state.affection||{};
  for(const id of t.residents)state.affection[id]=(Number(state.affection[id])||0)+pts;
  t.lastCafeAt=Date.now();
  townSave();save();
- if(typeof showStackedToast==='function')showStackedToast('<span>☕</span><b>カフェでくつろいだ住民たち</b><strong>愛着度 +'+pts+'pt</strong><i>♥</i>');
+ const icon=libLv&&!cafeLv?'📚':'☕';
+ const text=libLv&&!cafeLv?'図書館で本を読んだ住民たち':libLv?'カフェと図書館でくつろいだ住民たち':'カフェでくつろいだ住民たち';
+ if(typeof showStackedToast==='function')showStackedToast('<span>'+icon+'</span><b>'+text+'</b><strong>愛着度 +'+pts+'pt</strong><i>♥</i>');
 }
 
 
@@ -2482,7 +2537,16 @@ const TOWN_LINES={
  rare:['キラキラしてるでしょ✨','私、ちょっとレアなんだ'],
  park:['公園は落ち着くね🌳','ベンチでひと休み'],
  cafe:['カフェの香り、いい匂い☕'],
- plaza:['広場でお祭りしたいな🎆']
+ plaza:['広場でお祭りしたいな🎆'],
+ bakery:['パン屋の焼きたての香り、たまらない🥐','今日のクロワッサン、最高だったよ'],
+ florist:['花屋の前を通ると華やぐね💐','お花の香りで機嫌が良くなっちゃう'],
+ library:['図書館で面白い本を見つけたよ📚','静かな場所って落ち着くね'],
+ post:['郵便局でお手紙を出してきたよ📮','お願いの配達、頑張ってるみたい'],
+ onsen:['温泉、ほっこりするね♨️','湯上がりは機嫌が最高だよ'],
+ observatory:['展望台から見る星、きれいだよ🔭','夜の落とし物、見つけやすいんだって'],
+ arch:['フラワーアーチをくぐると幸せな気分🌸'],
+ signpost:['道しるべがあると迷わないね🪧'],
+ pond:['池のほとりでほっと一息🪷','水面がきらきらしてるね']
 };
 function townSeason(){
  const m=Number(new Date().toLocaleDateString('en-US',{month:'numeric',timeZone:'Asia/Tokyo'}));
@@ -2566,7 +2630,7 @@ function townPickTarget(w){
    }
   }
   if(townWeather()==='rain'){
-   const roofs=t.objects.filter(o=>['cafe','house','shop','laundry'].includes(o.type)&&townIsReady(o));
+   const roofs=t.objects.filter(o=>['cafe','house','shop','laundry','bakery','florist','library','post','onsen','observatory'].includes(o.type)&&townIsReady(o));
    if(roofs.length&&Math.random()<0.6){
     const near=free.filter(([x,y])=>roofs.some(s=>Math.abs(x-s.x)<=2&&Math.abs(y-s.y)<=2));
     if(near.length){
@@ -2579,13 +2643,17 @@ function townPickTarget(w){
  }
  let pool=free;
  if(phase==='night'){
+  const nightSpots=t.objects.filter(o=>['onsen','observatory'].includes(o.type)&&townIsReady(o));
   const houses=t.objects.filter(o=>o.type==='house');
-  if(houses.length){
+  if(nightSpots.length&&Math.random()<0.35){
+   const near=free.filter(([x,y])=>nightSpots.some(h=>Math.abs(x-h.x)<=2&&Math.abs(y-h.y)<=2));
+   if(near.length)pool=near;
+  }else if(houses.length){
    const near=free.filter(([x,y])=>houses.some(h=>Math.abs(x-h.x)<=2&&Math.abs(y-h.y)<=2));
    if(near.length)pool=near;
   }
  }else{
-  const spots=t.objects.filter(o=>['park','plaza','cafe','bench'].includes(o.type)&&townIsReady(o));
+  const spots=t.objects.filter(o=>['park','plaza','cafe','bench','bakery','florist','library','post','onsen','arch','pond'].includes(o.type)&&townIsReady(o));
   if(spots.length&&Math.random()<0.55){
    const near=free.filter(([x,y])=>spots.some(s=>Math.abs(x-s.x)<=2&&Math.abs(y-s.y)<=2));
    if(near.length)pool=near;
@@ -2617,9 +2685,10 @@ function townUpdateWalkers(dt){
   if(townResidents.length&&townDrops.length<5){
    const parks=townState().objects.filter(o=>o.type==='park'&&townIsReady(o)).length;
    const w=townResidents[Math.floor(Math.random()*townResidents.length)];
-   const shard=Math.random()<0.22+parks*0.05+Math.max(0,avgMood-50)/500;
+   const obs=townObservatoryBonus(townDayPhase()); /* 展望台: 夜の欠片確率・量アップ */
+   const shard=Math.random()<0.22+parks*0.05+Math.max(0,avgMood-50)/500+obs.prob;
    const moodBonus=avgMood>=75?10:avgMood>=60?5:0;
-   townDrops.push({gx:w.gx,gy:w.gy,kind:shard?'shard':'coin',amount:shard?2:10+Math.floor(Math.random()*21)+parks*5+moodBonus+(townDistrict().id==='seaside'?5:0),born:Date.now()});
+   townDrops.push({gx:w.gx,gy:w.gy,kind:shard?'shard':'coin',amount:shard?2+obs.extra:10+Math.floor(Math.random()*21)+parks*5+moodBonus+(townDistrict().id==='seaside'?5:0),born:Date.now()});
   }
  }
  townDrops=townDrops.filter(d=>Date.now()-d.born<90000);
@@ -2961,10 +3030,15 @@ function townLoad3D(){
   if(typeof THREE==='undefined'||!THREE.GLTFLoader)throw new Error('three missing');
   const data=window.PANTS_TOWN_MODELS||{};
   const loader=new THREE.GLTFLoader();
-  await Promise.all(Object.entries(data).map(([type,b64])=>new Promise((res,rej)=>{
-   const bin=atob(b64);const buf=new ArrayBuffer(bin.length);const u8=new Uint8Array(buf);
-   for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
-   loader.parse(buf,'',gltf=>{townModels[type]=gltf.scene;res()},rej);
+  await Promise.all(Object.entries(data).map(([type,b64])=>new Promise(res=>{
+   /* 個別モデルの失敗はその種類だけ欠けた状態で続行（新建物は工事中モデル、
+      外景色は手順生成にフォールバック）。全滅した時だけ2Dへ。 */
+   try{
+    const bin=atob(b64);const buf=new ArrayBuffer(bin.length);const u8=new Uint8Array(buf);
+    for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+    loader.parse(buf,'',gltf=>{townModels[type]=gltf.scene;res()},
+     err=>{if(window.console)console.warn('town model skipped:',type,err&&err.message);res()});
+   }catch(err){if(window.console)console.warn('town model skipped:',type,err&&err.message);res()}
   })));
   if(!Object.keys(townModels).length)throw new Error('no models');
   townInit3D();
@@ -3066,7 +3140,7 @@ function townCloneModel(type,size,ghost){
  const dims=new THREE.Vector3();box.getSize(dims);
  const footprint=Math.max(dims.x,dims.z)||1;
  const target=size*(size>=2?0.97:0.94);
- const maxH={tree:1.95,lamp:1.7,bench:0.95,flowers:0.75,fence:1.05,xmas_tree:2.2,kadomatsu:1.9,snowman:1.8,sakura_tree:2.1,chochin:1.9,pumpkin:1.1}[type]||2.35;
+ const maxH={tree:1.95,lamp:1.7,bench:0.95,flowers:0.75,fence:1.05,xmas_tree:2.2,kadomatsu:1.9,snowman:1.8,sakura_tree:2.1,chochin:1.9,pumpkin:1.1,arch:1.7,signpost:1.25,pond:0.5,bakery:2.35,florist:2.35,library:2.55,post:2.35,onsen:2.25,observatory:2.95}[type]||2.35;
  const s=Math.min(target/footprint,maxH/(dims.y||1));
  obj.scale.setScalar(s);
  const center=new THREE.Vector3();box.getCenter(center);
@@ -3765,9 +3839,8 @@ function townTap(px,py){
   const t=townState();
   let pool=[...TOWN_LINES[townDayPhase()],...TOWN_LINES[townSeason()]];
   if(it&&(it.rarity==='LR'||it.rarity==='UR'))pool.push(...TOWN_LINES.rare);
-  if(t.objects.some(o=>o.type==='park'))pool.push(...TOWN_LINES.park);
-  if(t.objects.some(o=>o.type==='cafe'))pool.push(...TOWN_LINES.cafe);
-  if(t.objects.some(o=>o.type==='plaza'))pool.push(...TOWN_LINES.plaza);
+  for(const type of ['park','cafe','plaza',...TOWN_NEW_BUILDINGS,...TOWN_NEW_DECOR])
+   if(TOWN_LINES[type]&&t.objects.some(o=>o.type===type&&townIsReady(o)))pool.push(...TOWN_LINES[type]);
   townAddMood(best.id,3);townSave();townRenderHud();
   townBubble={residentId:best.id,text:townMoodFace(townMoodOf(best.id))+' '+pool[Math.floor(Math.random()*pool.length)],until:Date.now()+3400};
   best.wait=Math.max(best.wait,2.2);
@@ -3854,20 +3927,34 @@ const TOWN_CHAT_LINES=[
  ['おやつ交換しない？','いいよ、半分こしよう'],
  ['公園でピクニックしたいな','今度みんなでやろう！'],
  ['柄が今日も決まってるね','ありがとう、そっちも素敵だよ']];
+const TOWN_CHAT_LINES_BY_BUILDING={
+ bakery:[['パン屋の新作、食べた？','食べた！焼きたて最高だった🥐']],
+ florist:[['花屋さんでお花を買ったよ','わぁ、街が華やかになるね💐']],
+ library:[['図書館で一緒に本を読まない？','いいね、静かで落ち着く📚']],
+ post:[['郵便局にお願いを届けてきたよ','報酬が増えるといいね📮']],
+ onsen:[['温泉、一緒に入らない？','ほっこりしちゃうね♨️']],
+ observatory:[['今夜、展望台で星を見よう','きらめきが見つかるかも🔭']]};
 function townStartChat(a,b){
  if(!a||!b)return false;
- const pair=TOWN_CHAT_LINES[Math.floor(Math.random()*TOWN_CHAT_LINES.length)];
+ const pool=[...TOWN_CHAT_LINES];
+ for(const type of TOWN_NEW_BUILDINGS)
+  if(TOWN_CHAT_LINES_BY_BUILDING[type]&&townState().objects.some(o=>o.type===type&&townIsReady(o)))
+   pool.push(...TOWN_CHAT_LINES_BY_BUILDING[type]);
+ const pair=pool[Math.floor(Math.random()*pool.length)];
  townBubble={residentId:a.id,text:'💬 '+pair[0],until:Date.now()+2600};
  townPendingBubble={residentId:b.id,text:'💬 '+pair[1],at:Date.now()+2700,until:Date.now()+5400};
  a.wait=Math.max(a.wait,5.4);b.wait=Math.max(b.wait,5.4);
  const t=townState(),k=townBondKey(a.id,b.id);
- t.bonds[k]=Math.min(100,townBondOf(a.id,b.id)+3);
+ t.bonds[k]=Math.min(100,townBondOf(a.id,b.id)+3*townLibraryMult()); /* 図書館で仲良し度アップ */
  townAddMood(a.id,2);townAddMood(b.id,2);townSave();
  return true;
 }
 const TOWN_JOB_TYPES={laundry:{name:'洗濯屋',coins:1.2,shards:0.004},cafe:{name:'カフェ',coins:1.0,shards:0.002},
  shop:{name:'雑貨屋',coins:1.5,shards:0.008},park:{name:'公園',coins:0.6,shards:0.002},
- plaza:{name:'広場',coins:0.8,shards:0.003},house:{name:'おうち手伝い',coins:0.4,shards:0}};
+ plaza:{name:'広場',coins:0.8,shards:0.003},house:{name:'おうち手伝い',coins:0.4,shards:0},
+ bakery:{name:'パン屋',coins:1.3,shards:0},florist:{name:'花屋',coins:1.1,shards:0.006},
+ library:{name:'図書館',coins:0.9,shards:0.004},post:{name:'郵便局',coins:1.2,shards:0.01},
+ onsen:{name:'温泉',coins:1.4,shards:0.004},observatory:{name:'展望台',coins:1.0,shards:0.012}};
 function townWorkplaces(){
  return townState().objects.filter(o=>townIsReady(o)&&TOWN_JOB_TYPES[o.type]);
 }
@@ -3905,7 +3992,9 @@ const TOWN_QUEST_DEFS=[
  {id:'road',icon:'🛤️',text:'道を5マス敷こう',target:5,reward:100,base:t=>t.roads.length},
  {id:'mood',icon:'😊',text:'街の平均機嫌を70以上にしよう',target:70,reward:180,base:()=>0,absolute:()=>Math.round(townAvgMood())},
  {id:'residents',icon:'🩲',text:'住民を1体増やそう',target:1,reward:150,base:t=>t.residents.length},
- {id:'points',icon:'🏘️',text:'発展ポイントを10増やそう',target:10,reward:160,base:()=>townPoints()}];
+ {id:'points',icon:'🏘️',text:'発展ポイントを10増やそう',target:10,reward:160,base:()=>townPoints()},
+ {id:'newbuild',icon:'🥐',text:'新しい施設を1つ建てよう（パン屋・花屋など）',target:1,reward:220,minRank:2,base:t=>t.objects.filter(o=>TOWN_NEW_BUILDINGS.includes(o.type)).length},
+ {id:'newdecor',icon:'🌸',text:'新しい装飾を1つ置こう（アーチ・道しるべ・池）',target:1,reward:120,base:t=>t.objects.filter(o=>TOWN_NEW_DECOR.includes(o.type)).length}];
 function townQuestProgress(q){
  const def=TOWN_QUEST_DEFS.find(d=>d.id===q.defId);if(!def)return 0;
  if(def.absolute)return def.absolute();
@@ -3917,7 +4006,7 @@ function townEnsureQuests(){
  let guard=0;
  while(t.quests.length<3&&guard++<20){
   const used=new Set(t.quests.map(q=>q.defId));
-  const pool=TOWN_QUEST_DEFS.filter(d=>!used.has(d.id));
+  const pool=TOWN_QUEST_DEFS.filter(d=>!used.has(d.id)&&(!d.minRank||t.rank>=d.minRank));
   if(!pool.length)break;
   const def=pool[Math.floor(Math.random()*pool.length)];
   t.quests.push({id:'q'+Date.now()+'-'+Math.floor(Math.random()*9999),defId:def.id,base:def.absolute?0:def.base(t)});
@@ -3931,9 +4020,10 @@ function townClaimQuest(id){
  const q=t.quests[i],def=TOWN_QUEST_DEFS.find(d=>d.id===q.defId);
  if(!def||townQuestProgress(q)<def.target)return false;
  t.quests.splice(i,1);
- state.coins=(Number(state.coins)||0)+def.reward;
+ const reward=townQuestReward(def); /* 郵便局ボーナス込み */
+ state.coins=(Number(state.coins)||0)+reward;
  townEnsureQuests();townSave();save();render();
- if(typeof showStackedToast==='function')showStackedToast('<span>'+def.icon+'</span><b>お願い達成！</b><strong>+'+def.reward+' コイン</strong><i>🎉</i>');
+ if(typeof showStackedToast==='function')showStackedToast('<span>'+def.icon+'</span><b>お願い達成！</b><strong>+'+reward+' コイン'+(townPostMult()>1?'（郵便局ボーナス込み）':'')+'</strong><i>🎉</i>');
  if(typeof playSfx==='function')playSfx('jackpot');
  return true;
 }
@@ -3950,7 +4040,7 @@ function townLifeTick(dt){
   if(a.sleeping||b.sleeping)continue;
   if(Math.hypot(a.gx-b.gx,a.gy-b.gy)<1.5){
    const k=townBondKey(a.id,b.id);
-   t.bonds[k]=Math.min(100,townBondOf(a.id,b.id)+dt*0.22);
+   t.bonds[k]=Math.min(100,townBondOf(a.id,b.id)+dt*0.22*townLibraryMult()); /* 図書館で仲良し度アップ */
   }
  }
  /* 会話イベント */
@@ -3984,7 +4074,7 @@ function townRenderLifePanel(){
  for(const q of t.quests){
   const def=TOWN_QUEST_DEFS.find(d=>d.id===q.defId);if(!def)continue;
   const prog=Math.min(def.target,townQuestProgress(q)),done=prog>=def.target;
-  html+='<div class="town-life-row"><span>'+def.icon+' '+def.text+'<small> '+prog+' / '+def.target+' ・ 報酬🪙'+def.reward+'</small></span>'
+  html+='<div class="town-life-row"><span>'+def.icon+' '+def.text+'<small> '+prog+' / '+def.target+' ・ 報酬🪙'+townQuestReward(def)+(townPostMult()>1?'（郵便局ボーナス込み）':'')+'</small></span>'
    +'<button type="button" class="town-life-btn small" data-town-quest="'+q.id+'" '+(done?'':'disabled')+'>'+(done?'受け取る':'進行中')+'</button></div>';
  }
  html+='</div><h3 class="town-style-title">💼 お仕事（報酬は上限🪙400まで貯まるよ）</h3>'
@@ -3999,7 +4089,7 @@ function townRenderLifePanel(){
    +'<button type="button" class="town-life-btn small" data-town-job="'+id+'">配置を変える</button></div>';
  }
  if(!t.residents.length)html+='<p class="town-road-note">住民がいないよ。住民タブで住まわせてね。</p>';
- if(!works.length)html+='<p class="town-road-note">働ける建物（洗濯屋・カフェ・雑貨屋・公園・広場・ハウス）がまだないよ。</p>';
+ if(!works.length)html+='<p class="town-road-note">働ける建物（洗濯屋・カフェ・雑貨屋・公園・広場・パン屋・花屋・図書館・郵便局・温泉・展望台・ハウス）がまだないよ。</p>';
  html+='</div><h3 class="town-style-title">💗 住民の仲良し度</h3><div class="town-life-list">';
  const bondRows=[];
  for(let i=0;i<t.residents.length;i++)for(let j=i+1;j<t.residents.length;j++){
@@ -4065,8 +4155,10 @@ function townRenderLifePanel(){
 }
 
 
-/* ===== マス目外の景色（手順生成3D・容量増なし） =====
+/* ===== マス目外の景色（手順生成3D＋GLB外景色モデル） =====
    丘・川・池・橋・遠くの家並み・風車・灯台・山並み・木々・花畑・鳥・蛍。
+   風車・灯台・橋・遠くの家は town-models.js に windmill/lighthouse/bridge/far_house の
+   GLBがあればそれを使い、無ければ手順生成にフォールバックする。
    土地拡張・地区・季節・地面スタイルで作り直し、昼夜で色調が変わる。 */
 function townSeedRand(seed){
  let s=seed>>>0||1;
@@ -4086,12 +4178,37 @@ function townApplySceneryTint(phase){
   }
  }
 }
+/* 外景色GLBをfootprint/高さに正規化して複製。モデルが無ければnull（手順生成へ）。 */
+function townCloneSceneryModel(type,footprint,maxH,alignLongX){
+ const tpl=(typeof townModels!=='undefined')?townModels[type]:null;
+ if(!tpl)return null;
+ try{
+  const obj=tpl.clone(true);
+  const box=new THREE.Box3().setFromObject(obj);
+  const dims=new THREE.Vector3();box.getSize(dims);
+  if(!dims.x||!dims.y||!dims.z)return null;
+  const sc=Math.min(footprint/Math.max(dims.x,dims.z),maxH/dims.y);
+  obj.scale.setScalar(sc);
+  const center=new THREE.Vector3();box.getCenter(center);
+  obj.position.set(-center.x*sc,-box.min.y*sc,-center.z*sc);
+  const wrap=new THREE.Group();wrap.add(obj);
+  if(alignLongX&&dims.z>dims.x)wrap.rotation.y=Math.PI/2; /* 長辺をX方向（川を渡る向き）に */
+  wrap.userData.height=dims.y*sc;wrap.userData.glbType=type;
+  wrap.traverse(m=>{
+   if(m.isMesh){
+    m.castShadow=true;m.receiveShadow=true;
+    if(m.material&&typeof m.material.clone==='function')m.material=m.material.clone();
+   }
+  });
+  return wrap;
+ }catch(e){return null}
+}
 function townBuildScenery3D(){
  const T=town3d,land=townLand(),half=land/2;
  const district=townDistrict().id;
  const season=townCurrentSeason(),seasonId=season?season.id:'none';
  if(T.scenery){T.scene.remove(T.scenery)}
- const g=new THREE.Group();T.scenery=g;T.sceneryMats=[];T.sceneryAnim={};
+ const g=new THREE.Group();T.scenery=g;T.sceneryMats=[];T.sceneryAnim={glbModels:[]};
  const rnd=townSeedRand(12345+land*77+(district==='seaside'?500:district==='forest'?900:0));
  const reg=(day,sunset,night,opts)=>{
   const m=new THREE.MeshLambertMaterial(Object.assign({color:day},opts||{}));
@@ -4160,10 +4277,16 @@ function townBuildScenery3D(){
  }
  const pond=add(new THREE.Mesh(new THREE.CylinderGeometry(2.3,2.3,0.07,24),waterM),-half-3.6,-0.33,-half-2.6);
  pond.scale.z=0.68;
- const deck=add(new THREE.Mesh(new THREE.BoxGeometry(3.4,0.1,1.35),woodM),riverX,-0.08,1.4);
- for(const dz of [-0.62,0.62]){
-  add(new THREE.Mesh(new THREE.BoxGeometry(3.4,0.07,0.07),woodM),riverX,0.28,1.4+dz);
-  for(let i=0;i<5;i++)add(new THREE.Mesh(new THREE.BoxGeometry(0.07,0.4,0.07),woodM),riverX-1.5+i*0.75,0.08,1.4+dz);
+ const bridgeGlb=townCloneSceneryModel('bridge',3.6,1.1,true);
+ if(bridgeGlb){
+  bridgeGlb.position.set(riverX,-0.25,1.4);g.add(bridgeGlb);
+  T.sceneryAnim.glbModels.push('bridge');
+ }else{
+  const deck=add(new THREE.Mesh(new THREE.BoxGeometry(3.4,0.1,1.35),woodM),riverX,-0.08,1.4);
+  for(const dz of [-0.62,0.62]){
+   add(new THREE.Mesh(new THREE.BoxGeometry(3.4,0.07,0.07),woodM),riverX,0.28,1.4+dz);
+   for(let i=0;i<5;i++)add(new THREE.Mesh(new THREE.BoxGeometry(0.07,0.4,0.07),woodM),riverX-1.5+i*0.75,0.08,1.4+dz);
+  }
  }
  /* 丘と山並み */
  for(let i=0;i<15;i++){
@@ -4189,6 +4312,12 @@ function townBuildScenery3D(){
   if(z>half+2&&Math.abs(x)<2.4)continue; /* 入口の道を塞がない */
   const house=new THREE.Group();house.position.set(x,-0.3,z);house.rotation.y=-a+Math.PI/2+(rnd()-0.5)*0.5;
   const w=1.3+rnd()*0.7,h=0.95+rnd()*0.5;
+  const farGlb=townCloneSceneryModel('far_house',w*1.3,1.9,false);
+  if(farGlb){
+   farGlb.position.set(x,-0.3,z);farGlb.rotation.y=house.rotation.y;g.add(farGlb);
+   if(!T.sceneryAnim.glbModels.includes('far_house'))T.sceneryAnim.glbModels.push('far_house');
+   continue;
+  }
   const body=new THREE.Mesh(new THREE.BoxGeometry(w,h,w*0.85),whiteM);body.position.y=h/2;house.add(body);
   const roof=new THREE.Mesh(new THREE.ConeGeometry(w*0.82,0.62,4),
    reg(roofCols[i%roofCols.length],roofCols[i%roofCols.length],0x3a3a52));
@@ -4199,7 +4328,16 @@ function townBuildScenery3D(){
   }
   g.add(house);
  }
- /* 風車（北西） */
+ /* 風車（北西）: GLBがあれば置換。羽ノード名が分かれば回転アニメも引き継ぐ */
+ const windmillGlb=townCloneSceneryModel('windmill',2.1,3.9,false);
+ if(windmillGlb){
+  windmillGlb.position.set(-half-3.9,-0.3,-half-3.4);
+  windmillGlb.rotation.y=Math.PI/4; /* 正面(+Z)を街のある南東へ */
+  g.add(windmillGlb);T.sceneryAnim.glbModels.push('windmill');
+  let bladeNode=null;
+  windmillGlb.traverse(n=>{if(!bladeNode&&n!==windmillGlb&&/blade|wing|rotor|fan/i.test(n.name||''))bladeNode=n});
+  if(bladeNode)T.sceneryAnim.blades=bladeNode;
+ }else{
  const windmill=new THREE.Group();windmill.position.set(-half-3.9,-0.3,-half-3.4);
  const tower=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.85,2.9,10),whiteM);tower.position.y=1.45;windmill.add(tower);
  const wroof=new THREE.Mesh(new THREE.ConeGeometry(0.85,0.8,10),redM);wroof.position.y=3.25;windmill.add(wroof);
@@ -4210,19 +4348,30 @@ function townBuildScenery3D(){
   const holder=new THREE.Group();holder.rotation.z=i*Math.PI/2;holder.add(blade);blades.add(holder);
  }
  windmill.add(blades);g.add(windmill);T.sceneryAnim.blades=blades;
- /* 灯台（南東・川の近く） */
- const lighthouse=new THREE.Group();lighthouse.position.set(half+4.4,-0.3,half+2.8);
- for(let i=0;i<4;i++){
-  const seg=new THREE.Mesh(new THREE.CylinderGeometry(0.42-i*0.045,0.47-i*0.045,0.72,12),i%2?whiteM:redM);
-  seg.position.y=0.36+i*0.72;lighthouse.add(seg);
  }
- const lampRoom=new THREE.Mesh(new THREE.SphereGeometry(0.3,12,10),lampM);lampRoom.position.y=3.1;lighthouse.add(lampRoom);
- const lroof=new THREE.Mesh(new THREE.ConeGeometry(0.48,0.5,10),redM);lroof.position.y=3.55;lighthouse.add(lroof);
+ /* 灯台（南東・川の近く）: GLBがあれば置換し、夜の光のビームは手順生成で重ねる */
+ const lighthouseGlb=townCloneSceneryModel('lighthouse',1.6,3.9,false);
+ let lampY=3.1;
+ if(lighthouseGlb){
+  lighthouseGlb.position.set(half+4.4,-0.3,half+2.8);g.add(lighthouseGlb);
+  T.sceneryAnim.glbModels.push('lighthouse');
+  lampY=Math.max(2.0,(lighthouseGlb.userData.height||3.4)*0.88);
+ }else{
+  const lighthouse=new THREE.Group();lighthouse.position.set(half+4.4,-0.3,half+2.8);
+  for(let i=0;i<4;i++){
+   const seg=new THREE.Mesh(new THREE.CylinderGeometry(0.42-i*0.045,0.47-i*0.045,0.72,12),i%2?whiteM:redM);
+   seg.position.y=0.36+i*0.72;lighthouse.add(seg);
+  }
+  const lampRoom=new THREE.Mesh(new THREE.SphereGeometry(0.3,12,10),lampM);lampRoom.position.y=3.1;lighthouse.add(lampRoom);
+  const lroof=new THREE.Mesh(new THREE.ConeGeometry(0.48,0.5,10),redM);lroof.position.y=3.55;lighthouse.add(lroof);
+  g.add(lighthouse);
+ }
  const beam=new THREE.Mesh(new THREE.ConeGeometry(1.15,6.5,14,1,true),
   new THREE.MeshBasicMaterial({color:0xffe9a8,transparent:true,opacity:0.16,depthWrite:false,side:THREE.DoubleSide}));
  beam.rotation.z=Math.PI/2;beam.position.x=3.4;
- const beamHolder=new THREE.Group();beamHolder.position.y=3.1;beamHolder.add(beam);
- lighthouse.add(beamHolder);g.add(lighthouse);
+ const beamHolder=new THREE.Group();
+ beamHolder.position.set(half+4.4,-0.3+lampY,half+2.8);beamHolder.add(beam);
+ g.add(beamHolder);
  T.sceneryAnim.beam=beamHolder;T.sceneryAnim.beamMat=beam.material;
  /* 木々・茂み・岩 */
  const trunkGeo=new THREE.CylinderGeometry(0.09,0.13,0.62,7);
@@ -4532,5 +4681,11 @@ window.PANTS_TOWN={open:townOpen,state:townState,points:townPoints,rank:townChec
  jobs:()=>townState().jobs,jobBank:()=>townState().jobBank,claimJobs:townClaimJobs,accrueJobs:townJobAccrue,
  bonds:()=>townState().bonds,bondOf:townBondOf,chat:()=>{const r=townResidents;return r.length>=2?townStartChat(r[0],r[1]):false},
  district:()=>townDistrict().id,scenery:()=>town3d&&town3d.scenery?town3d.scenery.children.length:0,
- sceneryKey:()=>town3d?town3d.sceneryKey:'',lifeTick:townLifeTick};
+ sceneryKey:()=>town3d?town3d.sceneryKey:'',lifeTick:townLifeTick,
+ cache:TOWN_CACHE,catalog:()=>TOWN_CATALOG,jobTypes:()=>TOWN_JOB_TYPES,
+ libraryMult:townLibraryMult,postMult:townPostMult,questReward:townQuestReward,
+ observatoryBonus:townObservatoryBonus,onsenNightRate:townOnsenNightRate,
+ moodSpotRate:(gx,gy)=>townMoodSpotRate({gx,gy}),cafeTick:townCafeTick,moodTick:townMoodTick,
+ residents:()=>townResidents,drops:()=>townDrops,
+ sceneryGlb:()=>town3d&&town3d.sceneryAnim?(town3d.sceneryAnim.glbModels||[]):[]};
 })();
