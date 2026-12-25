@@ -594,3 +594,6 @@ body.perf-boot .app-shell *{animation-play-state:paused!important}
 .town-rot-btns button{width:40px;height:40px;border:0;border-radius:50%;background:rgba(255,255,255,0.92);color:#6b4a72;font-size:20px;font-weight:800;cursor:pointer;box-shadow:0 4px 14px #7a4a9e33}
 .town-rot-btns button:active{transform:scale(.93)}
 
+/* 実3D版 (cache town3): WebGLキャンバス＋2Dオーバーレイ */
+#town-gl-canvas{display:none;width:100%;position:absolute;inset:0;pointer-events:none}
+#town-canvas{position:relative;z-index:1}

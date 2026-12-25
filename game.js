@@ -1728,16 +1728,15 @@ renderGrid();
  if(resetBtn)resetBtn.onclick=()=>showStep(1);
 })();
 
-
-
-/* ===== パンツの街・タウン機能 第1弾+修正 (cache town2) =====
-   クォータービュー箱庭。描画はCanvas 2D（PixiJSは容量・既存ゲームとの相性・
-   スプライト主体の描画ではCanvasで品質要件を満たせるため不採用）。
-   スプライトはBlender製を town-data.js にbase64埋め込みし、タウン初回表示時に遅延読み込み。
+/* ===== パンツの街・タウン機能 実3D版 (cache town3) =====
+   クォータービュー箱庭。描画はThree.js (WebGL) の実3D。
+   建物・装飾はBlenderモデルをGLB化し town-models.js にbase64埋め込み、
+   Three.js本体 (town-three.js / town-gltf.js) と合わせてタウン初回表示時に遅延読み込み。
+   WebGL不可・読み込み失敗時は従来のCanvas 2Dスプライト表示 (town-data.js) にフォールバック。
    このレイヤーの定数はレイヤー内でのみ使う（init()は既に実行済みのためTDZ問題なし）。 */
 (function(){
 'use strict';
-const TOWN_CACHE='town2';
+const TOWN_CACHE='town3';
 const TOWN_CATALOG={
  house:   {name:'パンツハウス',icon:'🏠',kind:'building',size:2,cost:300, buildSec:120,rank:1,desc:'住民枠+3'},
  laundry: {name:'洗濯屋',      icon:'🧺',kind:'building',size:2,cost:500, buildSec:180,rank:1,desc:'放置収入+1/時（Lvごとに）'},
@@ -1892,7 +1891,8 @@ function townBuildUi(){
  sec.innerHTML=
   '<div class="section-head"><div><div class="eyebrow">PANTS TOWN</div><h2>パンツの街 <span>🏘️ 集めたパンツが暮らす箱庭</span></h2></div></div>'
  +'<div class="town-hud" id="town-hud"></div>'
- +'<div class="town-stage"><canvas id="town-canvas" aria-label="パンツの街"></canvas>'
+ +'<div class="town-stage"><canvas id="town-gl-canvas" aria-hidden="true"></canvas>'
+ +'<canvas id="town-canvas" aria-label="パンツの街"></canvas>'
  +'<div class="town-place-bar hidden" id="town-place-bar"><span id="town-place-label"></span>'
  +'<button type="button" id="town-place-confirm">✅ ここに置く</button>'
  +'<button type="button" id="town-place-cancel">やめる</button></div>'
@@ -2303,6 +2303,10 @@ function townIso(gx,gy){
 }
 function townDepth(gx,gy){const [rx,ry]=townRotXY(gx,gy);return rx+ry}
 function townScreenToGrid(px,py){
+ if(town3dState==='ready'){
+  const g=townGroundAt(px,py);
+  if(g)return g;
+ }
  const rect=townCanvas.getBoundingClientRect();
  const sx=(px-rect.left-townCam.x)/townCam.zoom,sy=(py-rect.top-townCam.y)/townCam.zoom;
  const rx=(sx/(TOWN_TILE_W/2)+sy/(TOWN_TILE_H/2))/2;
@@ -2332,7 +2336,7 @@ function townDrawDiamond(ctx,cx,cy,w,h,fill,stroke){
  if(fill){ctx.fillStyle=fill;ctx.fill()}
  if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke()}
 }
-function townDraw(now,dt){
+function townDraw2D(now,dt){
  const ctx=townCtx,canvas=townCanvas;
  if(!ctx||!canvas)return;
  const stage=canvas.parentElement;
@@ -2556,6 +2560,548 @@ function townDrawResident(ctx,w,now){
 }
 
 
+
+/* ---------- 実3D描画 (Three.js / WebGL) ----------
+   建物・装飾はBlenderモデルをGLB化した実3Dモデル。視点回転で側面・背面が見える。
+   Three.js本体・GLTFLoader・モデルはタウン初回表示時に遅延読み込み。
+   WebGLや読み込みに失敗した場合は従来のCanvas 2D表示にフォールバックする。 */
+let town3d=null;            // {renderer,scene,camera,...}
+let town3dState='idle';     // idle | loading | ready | failed
+let townModels={};          // type -> THREE.Object3D (template)
+let townCam3={tx:null,ty:null}; // 注視点(グリッド座標)
+const TOWN_3D_SCRIPTS=['town-three.js','town-gltf.js','town-models.js'];
+function townLoadScript(src){
+ return new Promise((res,rej)=>{
+  const sc=document.createElement('script');
+  sc.src=src+'?v='+TOWN_CACHE;
+  sc.onload=()=>res();
+  sc.onerror=()=>rej(new Error(src));
+  document.head.append(sc);
+ });
+}
+function townWebglOk(){
+ try{
+  const c=document.createElement('canvas');
+  return !!(window.WebGLRenderingContext&&(c.getContext('webgl')||c.getContext('experimental-webgl')));
+ }catch(e){return false}
+}
+function townLoad3D(){
+ if(town3dState==='loading'||town3dState==='ready'||town3dState==='failed')return;
+ if(!townWebglOk()){town3dState='failed';return}
+ town3dState='loading';
+ (async()=>{
+  for(const src of TOWN_3D_SCRIPTS)await townLoadScript(src);
+  if(typeof THREE==='undefined'||!THREE.GLTFLoader)throw new Error('three missing');
+  const data=window.PANTS_TOWN_MODELS||{};
+  const loader=new THREE.GLTFLoader();
+  await Promise.all(Object.entries(data).map(([type,b64])=>new Promise((res,rej)=>{
+   const bin=atob(b64);const buf=new ArrayBuffer(bin.length);const u8=new Uint8Array(buf);
+   for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+   loader.parse(buf,'',gltf=>{townModels[type]=gltf.scene;res()},rej);
+  })));
+  if(!Object.keys(townModels).length)throw new Error('no models');
+  townInit3D();
+  town3dState='ready';
+ })().catch(err=>{
+  town3dState='failed';
+  if(window.console)console.warn('town 3D fallback to 2D:',err&&err.message);
+ });
+}
+function townGridToWorld(gx,gy){
+ const land=townLand();
+ return [gx-land/2,gy-land/2]; /* [x,z] */
+}
+function townInit3D(){
+ const glCanvas=document.getElementById('town-gl-canvas');
+ if(!glCanvas)throw new Error('no gl canvas');
+ const renderer=new THREE.WebGLRenderer({canvas:glCanvas,antialias:true});
+ renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+ renderer.shadowMap.enabled=true;
+ renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+ renderer.outputEncoding=THREE.sRGBEncoding;
+ const scene=new THREE.Scene();
+ scene.background=new THREE.Color(0x8fd4ff);
+ scene.fog=new THREE.Fog(0xcfeaff,34,72);
+ const camera=new THREE.OrthographicCamera(-1,1,1,-1,0.1,120);
+ const hemi=new THREE.HemisphereLight(0xeaf6ff,0x8fbf8a,0.55);
+ scene.add(hemi);
+ const sun=new THREE.DirectionalLight(0xfff2d8,0.82);
+ sun.castShadow=true;
+ sun.shadow.mapSize.set(1024,1024);
+ sun.shadow.bias=-0.0006;
+ scene.add(sun);scene.add(sun.target);
+ /* 周囲の地面と丘 */
+ const surround=new THREE.Mesh(
+  new THREE.CircleGeometry(17.5,48),
+  new THREE.MeshLambertMaterial({color:0x7ccb84}));
+ surround.rotation.x=-Math.PI/2;surround.position.y=-0.34;
+ surround.receiveShadow=true;scene.add(surround);
+ const hillMat=new THREE.MeshLambertMaterial({color:0x5fb56e});
+ const hillMat2=new THREE.MeshLambertMaterial({color:0x4da35e});
+ for(let i=0;i<14;i++){
+  const a=i/14*Math.PI*2+0.22,r=13.5+(i%3)*2.2;
+  const hill=new THREE.Mesh(new THREE.SphereGeometry(5+(i%4)*1.6,20,14),i%2?hillMat:hillMat2);
+  hill.position.set(Math.cos(a)*r,-2.6-(i%3),Math.sin(a)*r);
+  hill.scale.y=0.52;scene.add(hill);
+ }
+ /* 星 */
+ const starGeo=new THREE.BufferGeometry();
+ const starPos=[];
+ for(let i=0;i<260;i++){
+  const a=Math.random()*Math.PI*2,e=0.25+Math.random()*1.1,r=30;
+  starPos.push(Math.cos(a)*Math.cos(e)*r,Math.sin(e)*r,Math.sin(a)*Math.cos(e)*r);
+ }
+ starGeo.setAttribute('position',new THREE.Float32BufferAttribute(starPos,3));
+ const stars=new THREE.Points(starGeo,new THREE.PointsMaterial({color:0xffffff,size:2.2,sizeAttenuation:false,transparent:true,opacity:0.95}));
+ stars.visible=false;scene.add(stars);
+ /* 雲（ビルボード） */
+ const cloudTex=townMakeCloudTexture();
+ const clouds=[];
+ for(let i=0;i<6;i++){
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:cloudTex,transparent:true,opacity:0.72,depthWrite:false}));
+  sp.scale.set(4.2+Math.random()*2.2,1.3+Math.random()*0.6,1);
+  sp.position.set(-15+Math.random()*30,8.5+Math.random()*3.5,-15+Math.random()*30);
+  scene.add(sp);clouds.push(sp);
+ }
+ /* 太陽・月 */
+ const sunSprite=new THREE.Sprite(new THREE.SpriteMaterial({map:townMakeDiscTexture('#ffe98a'),transparent:true,depthWrite:false}));
+ sunSprite.scale.set(2.7,2.7,1);scene.add(sunSprite);
+ const moonSprite=new THREE.Sprite(new THREE.SpriteMaterial({map:townMakeDiscTexture('#fdf6d8'),transparent:true,depthWrite:false}));
+ moonSprite.scale.set(2.1,2.1,1);scene.add(moonSprite);
+ /* 粒子 */
+ const pGeo=new THREE.BufferGeometry();
+ pGeo.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(90*3),3));
+ pGeo.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(90*3),3));
+ const points=new THREE.Points(pGeo,new THREE.PointsMaterial({size:0.13,vertexColors:true,transparent:true,opacity:0.9,depthWrite:false}));
+ scene.add(points);
+ town3d={renderer,scene,camera,hemi,sun,stars,clouds,sunSprite,moonSprite,points,surround,
+  groundGroup:null,groundLand:0,tileMeshes:[],objMeshes:new Map(),ghostMesh:null,ghostKey:'',
+  residentSprites:new Map(),dropSprites:new Map(),highlight:null,selHighlight:null,
+  pointLights:[],phase:'',roadsKey:''};
+ glCanvas.style.display='block';
+ townCam.zoom=1;townCam3.tx=townLand()/2;townCam3.ty=townLand()/2;
+}
+function townMakeCloudTexture(){
+ const c=document.createElement('canvas');c.width=256;c.height=96;
+ const x=c.getContext('2d');x.fillStyle='rgba(255,255,255,0.95)';
+ for(const [cx,cy,rx,ry] of [[80,58,62,24],[140,46,72,30],[196,60,52,20]]){
+  x.beginPath();x.ellipse(cx,cy,rx,ry,0,0,6.29);x.fill();
+ }
+ const tex=new THREE.CanvasTexture(c);return tex;
+}
+function townMakeDiscTexture(color){
+ const c=document.createElement('canvas');c.width=c.height=128;
+ const x=c.getContext('2d');
+ const g=x.createRadialGradient(64,64,10,64,64,62);
+ g.addColorStop(0,color);g.addColorStop(0.55,color);g.addColorStop(1,'rgba(255,255,255,0)');
+ x.fillStyle=g;x.beginPath();x.arc(64,64,62,0,6.29);x.fill();
+ return new THREE.CanvasTexture(c);
+}
+function townEmojiTexture(emoji){
+ const c=document.createElement('canvas');c.width=c.height=96;
+ const x=c.getContext('2d');x.font='68px sans-serif';x.textAlign='center';x.textBaseline='middle';
+ x.fillText(emoji,48,52);
+ return new THREE.CanvasTexture(c);
+}
+/* モデルをfootprintに合わせて正規化して複製 */
+function townCloneModel(type,size,ghost){
+ const tpl=townModels[type]||townModels.construction;
+ if(!tpl)return null;
+ const obj=tpl.clone(true);
+ const box=new THREE.Box3().setFromObject(obj);
+ const dims=new THREE.Vector3();box.getSize(dims);
+ const footprint=Math.max(dims.x,dims.z)||1;
+ const target=size*(size>=2?0.97:0.94);
+ const maxH={tree:1.95,lamp:1.7,bench:0.95,flowers:0.75,fence:1.05}[type]||2.35;
+ const s=Math.min(target/footprint,maxH/(dims.y||1));
+ obj.scale.setScalar(s);
+ const center=new THREE.Vector3();box.getCenter(center);
+ obj.position.set(-center.x*s,-box.min.y*s,-center.z*s);
+ const wrap=new THREE.Group();wrap.add(obj);
+ wrap.traverse(m=>{
+  if(m.isMesh){
+   m.castShadow=!ghost;m.receiveShadow=true;
+   if(ghost){
+    m.material=m.material.clone();
+    m.material.transparent=true;m.material.opacity=0.62;m.material.depthWrite=false;
+   }
+  }
+ });
+ wrap.userData.height=dims.y*s;
+ return wrap;
+}
+function townBuildGround3D(land){
+ const T=town3d;
+ if(T.groundGroup){T.scene.remove(T.groundGroup)}
+ const g=new THREE.Group();T.tileMeshes=[];
+ const tileGeo=new THREE.BoxGeometry(0.985,0.22,0.985);
+ for(let x=0;x<land;x++)for(let y=0;y<land;y++){
+  const m=new THREE.Mesh(tileGeo,new THREE.MeshLambertMaterial({color:0x8fd694}));
+  const [wx,wz]=townGridToWorld(x+0.5,y+0.5);
+  m.position.set(wx,-0.11,wz);
+  m.receiveShadow=true;
+  m.userData={gx:x,gy:y};
+  g.add(m);T.tileMeshes.push(m);
+ }
+ const slab=new THREE.Mesh(new THREE.BoxGeometry(land+0.5,0.34,land+0.5),
+  new THREE.MeshLambertMaterial({color:0xb08968}));
+ slab.position.y=-0.39;slab.receiveShadow=true;g.add(slab);
+ T.scene.add(g);T.groundGroup=g;T.groundLand=land;T.roadsKey='';
+ const sc=T.sun.shadow.camera;
+ sc.left=-land;sc.right=land;sc.top=land;sc.bottom=-land;sc.near=1;sc.far=60;
+ sc.updateProjectionMatrix();
+}
+function townSyncGroundColors(){
+ const T=town3d,t=townState(),phase=townDayPhase();
+ const key=t.roads.join('|')+'#'+phase+'#'+T.groundLand;
+ if(key===T.roadsKey)return;
+ T.roadsKey=key;
+ const roads=new Set(t.roads);
+ for(const m of T.tileMeshes){
+  const {gx,gy}=m.userData;
+  const isRoad=roads.has(gx+','+gy);
+  let col;
+  if(phase==='night')col=isRoad?0x5d5a6e:((gx+gy)%2?0x2e5d46:0x28513d);
+  else if(phase==='sunset')col=isRoad?0xe8c9a8:((gx+gy)%2?0x93cf8a:0x82c47e);
+  else col=isRoad?0xe3d2ae:((gx+gy)%2?0x74c97e:0x63ba6f);
+  m.material.color.setHex(col);
+ }
+}
+function townSyncObjects3D(now){
+ const T=town3d,t=townState();
+ const seen=new Set();
+ for(const o of t.objects){
+  if(townPlacing&&townPlacing.moveId===o.id)continue;
+  const c=TOWN_CATALOG[o.type];if(!c)continue;
+  const ready=townIsReady(o);
+  const key=o.id+'|'+o.type+'|'+(ready?'r':'c');
+  seen.add(key);
+  let mesh=T.objMeshes.get(key);
+  if(!mesh){
+   mesh=townCloneModel(ready?o.type:'construction',c.size,false);
+   if(!mesh)continue;
+   T.scene.add(mesh);T.objMeshes.set(key,mesh);
+  }
+  const [wx,wz]=townGridToWorld(o.x+c.size/2,o.y+c.size/2);
+  mesh.position.set(wx,0,wz);
+  mesh.rotation.y=0;
+  if(o.type==='tree'&&ready)mesh.rotation.z=Math.sin(now/900+o.x*2+o.y)*0.02;
+  mesh.userData.obj=o;
+ }
+ for(const [key,mesh] of [...T.objMeshes]){
+  if(!seen.has(key)){T.scene.remove(mesh);T.objMeshes.delete(key)}
+ }
+ /* 配置ゴースト＋足元ハイライト */
+ const ghostKey=townPlacing?townPlacing.type+'|'+townPlacing.x+'|'+townPlacing.y+'|'+townPlacing.valid:'';
+ if(ghostKey!==T.ghostKey){
+  T.ghostKey=ghostKey;
+  if(T.ghostMesh){T.scene.remove(T.ghostMesh);T.ghostMesh=null}
+  if(T.highlight){T.scene.remove(T.highlight);T.highlight=null}
+  if(townPlacing){
+   const c=TOWN_CATALOG[townPlacing.type];
+   T.ghostMesh=townCloneModel(townPlacing.type,c.size,true);
+   if(T.ghostMesh){
+    const [wx,wz]=townGridToWorld(townPlacing.x+c.size/2,townPlacing.y+c.size/2);
+    T.ghostMesh.position.set(wx,0.02,wz);
+    T.scene.add(T.ghostMesh);
+   }
+   const hl=new THREE.Mesh(new THREE.PlaneGeometry(c.size*0.98,c.size*0.98),
+    new THREE.MeshBasicMaterial({color:townPlacing.valid?0x5aff96:0xff4646,transparent:true,opacity:0.45,depthWrite:false}));
+   hl.rotation.x=-Math.PI/2;
+   const [hx,hz]=townGridToWorld(townPlacing.x+c.size/2,townPlacing.y+c.size/2);
+   hl.position.set(hx,0.03,hz);
+   T.scene.add(hl);T.highlight=hl;
+  }
+ }
+ /* 選択ハイライト */
+ const sel=townSelected?t.objects.find(o=>o.id===townSelected):null;
+ const selKey=sel?sel.id+'|'+sel.x+'|'+sel.y:'';
+ if(selKey!==T.selKey){
+  T.selKey=selKey;
+  if(T.selHighlight){T.scene.remove(T.selHighlight);T.selHighlight=null}
+  if(sel){
+   const c=TOWN_CATALOG[sel.type];
+   const pts=[];
+   const corners=[[sel.x,sel.y],[sel.x+c.size,sel.y],[sel.x+c.size,sel.y+c.size],[sel.x,sel.y+c.size],[sel.x,sel.y]];
+   for(const [gx,gy] of corners){const [wx,wz]=townGridToWorld(gx,gy);pts.push(new THREE.Vector3(wx,0.05,wz))}
+   const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({color:0xff78be}));
+   T.scene.add(line);T.selHighlight=line;
+  }
+ }
+}
+function townResidentTexture(w){
+ if(w._tex3d)return w._tex3d;
+ if(!w.img||!w.img.complete||!w.img.naturalWidth)return null;
+ const c=document.createElement('canvas');c.width=c.height=160;
+ const x=c.getContext('2d');
+ x.beginPath();x.arc(80,80,74,0,6.29);x.fillStyle='#fff5fa';x.fill();
+ x.save();x.beginPath();x.arc(80,80,70,0,6.29);x.clip();
+ x.drawImage(w.img,10,10,140,140);x.restore();
+ x.beginPath();x.arc(80,80,74,0,6.29);x.strokeStyle='#ffffff';x.lineWidth=7;x.stroke();
+ w._tex3d=new THREE.CanvasTexture(c);
+ return w._tex3d;
+}
+function townSyncResidents3D(now){
+ const T=town3d;
+ const seen=new Set();
+ for(const w of townResidents){
+  seen.add(w.id);
+  let sp=T.residentSprites.get(w.id);
+  if(!sp){
+   sp=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthWrite:false}));
+   sp.scale.set(0.86,0.86,1);
+   T.scene.add(sp);T.residentSprites.set(w.id,sp);
+   const zzz=new THREE.Sprite(new THREE.SpriteMaterial({map:townEmojiTexture('💤'),transparent:true,depthWrite:false}));
+   zzz.scale.set(0.34,0.34,1);zzz.visible=false;
+   T.scene.add(zzz);sp.userData.zzz=zzz;
+  }
+  const tex=townResidentTexture(w);
+  if(tex&&sp.material.map!==tex){sp.material.map=tex;sp.material.needsUpdate=true}
+  sp.material.opacity=tex?1:0;
+  const moving=w.path.length>0;
+  const bob=moving?Math.abs(Math.sin(w.phase))*0.09:Math.sin(now/700+w.phase)*0.025;
+  const [wx,wz]=townGridToWorld(w.gx,w.gy);
+  sp.position.set(wx,0.42+bob,wz);
+  sp.scale.x=0.86*(w.flip>=0?1:-1);
+  const zzz=sp.userData.zzz;
+  zzz.visible=!!w.sleeping;
+  zzz.position.set(wx+0.34,0.86+Math.sin(now/500)*0.04,wz);
+ }
+ for(const [id,sp] of [...T.residentSprites]){
+  if(!seen.has(id)){T.scene.remove(sp);if(sp.userData.zzz)T.scene.remove(sp.userData.zzz);T.residentSprites.delete(id)}
+ }
+ /* 落とし物 */
+ const seenD=new Set();
+ townDrops.forEach((d,i)=>{
+  const key=i+'|'+d.born;seenD.add(key);
+  let sp=T.dropSprites.get(key);
+  if(!sp){
+   sp=new THREE.Sprite(new THREE.SpriteMaterial({map:townEmojiTexture(d.kind==='shard'?'💎':'🪙'),transparent:true,depthWrite:false}));
+   sp.scale.set(0.42,0.42,1);
+   T.scene.add(sp);T.dropSprites.set(key,sp);
+  }
+  const [wx,wz]=townGridToWorld(d.gx,d.gy);
+  sp.position.set(wx,0.34+Math.sin(now/280+d.gx)*0.07,wz);
+ });
+ for(const [key,sp] of [...T.dropSprites]){
+  if(!seenD.has(key)){T.scene.remove(sp);T.dropSprites.delete(key)}
+ }
+}
+function townSyncLights3D(){
+ const T=town3d,phase=townDayPhase(),t=townState();
+ const key=phase+'|'+t.objects.map(o=>o.id+o.type+(townIsReady(o)?1:0)).join(',');
+ if(key===T.phase)return;
+ T.phase=key;
+ if(phase==='day'){
+  T.scene.background.setHex(0x8fd4ff);T.scene.fog.color.setHex(0xcfeaff);
+  T.hemi.intensity=0.55;T.sun.intensity=0.82;T.sun.color.setHex(0xfff2d8);
+  T.stars.visible=false;T.sunSprite.visible=true;T.moonSprite.visible=false;
+  T.surround.material.color.setHex(0x7ccb84);
+ }else if(phase==='sunset'){
+  T.scene.background.setHex(0xf2a0b5);T.scene.fog.color.setHex(0xf6c2b8);
+  T.hemi.intensity=0.62;T.sun.intensity=0.8;T.sun.color.setHex(0xffb36b);
+  T.stars.visible=false;T.sunSprite.visible=true;T.moonSprite.visible=false;
+  T.surround.material.color.setHex(0x8fc493);
+ }else{
+  T.scene.background.setHex(0x1a2350);T.scene.fog.color.setHex(0x27356b);
+  T.hemi.intensity=0.34;T.sun.intensity=0.28;T.sun.color.setHex(0xaac4ff);
+  T.stars.visible=true;T.sunSprite.visible=false;T.moonSprite.visible=true;
+  T.surround.material.color.setHex(0x1d3d31);
+ }
+ /* 夜の灯り: 街灯と建物の窓 */
+ for(const l of T.pointLights)T.scene.remove(l);
+ T.pointLights=[];
+ const strength=phase==='night'?1:phase==='sunset'?0.45:0;
+ if(strength>0){
+  let count=0;
+  for(const o of t.objects){
+   if(count>=10||!townIsReady(o))continue;
+   const c=TOWN_CATALOG[o.type];
+   const isLamp=o.type==='lamp';
+   const isBuilding=c&&c.kind==='building'&&o.type!=='park'&&o.type!=='plaza';
+   if(!isLamp&&!isBuilding)continue;
+   const [wx,wz]=townGridToWorld(o.x+c.size/2,o.y+c.size/2);
+   const pl=new THREE.PointLight(0xffd678,(isLamp?0.95:0.55)*strength,isLamp?4.2:3.4,1.6);
+   pl.position.set(wx,isLamp?1.35:0.95,wz);
+   T.scene.add(pl);T.pointLights.push(pl);count++;
+  }
+ }
+ /* 窓ガラス・街灯ガラスの発光 */
+ const glow=phase==='night'?0.85:phase==='sunset'?0.4:0.06;
+ for(const mesh of T.objMeshes.values()){
+  mesh.traverse(m=>{
+   if(!m.isMesh||!m.material)return;
+   const name=(m.material.name||'').toLowerCase();
+   if(name.includes('glass')&&m.material.emissive){
+    m.material.emissive.setHex(0xffc46b);
+    m.material.emissiveIntensity=glow;
+   }
+  });
+ }
+}
+function townUpdateCamera3D(cssW,cssH){
+ const T=town3d,land=townLand();
+ if(townCam3.tx===null){townCam3.tx=land/2;townCam3.ty=land/2}
+ townClampCam3();
+ const aspect=cssW/cssH;
+ const baseFrustum=land*Math.max(1.12,1.52/aspect);
+ const frustumH=baseFrustum/Math.max(0.35,townCam.zoom);
+ const cam=T.camera;
+ cam.left=-frustumH*aspect/2;cam.right=frustumH*aspect/2;
+ cam.top=frustumH/2;cam.bottom=-frustumH/2;
+ cam.updateProjectionMatrix();
+ const [tx,tz]=townGridToWorld(townCam3.tx,townCam3.ty);
+ const az=Math.PI/4+townCam.rot;      /* 初期は南東から（スプライト時代と同じ向き） */
+ const el=0.72;                        /* 仰角 約41度 */
+ const dist=42;
+ cam.position.set(tx+Math.sin(az)*Math.cos(el)*dist,Math.sin(el)*dist,tz+Math.cos(az)*Math.cos(el)*dist);
+ cam.lookAt(tx,0,tz);
+ cam.updateMatrixWorld();
+ /* 太陽・月の見かけ位置と光の向き */
+ const sunDir=new THREE.Vector3(Math.sin(az+0.7),1.15,Math.cos(az+0.7)).normalize();
+ T.sun.position.set(tx+sunDir.x*26,sunDir.y*26,tz+sunDir.z*26);
+ T.sun.target.position.set(tx,0,tz);
+ T.sunSprite.position.set(tx+sunDir.x*8.5,8.5,tz+sunDir.z*8.5);
+ T.moonSprite.position.set(tx-sunDir.x*8.5,9.5,tz-sunDir.z*8.5);
+}
+function townClampCam3(){
+ const land=townLand();
+ if(townCam3.tx===null){townCam3.tx=land/2;townCam3.ty=land/2}
+ /* ズームが小さい（全体が見える）ほど注視点は中央寄りに、拡大時は土地の少し外まで許容。
+    街が画面から消え去らない範囲にクランプする。 */
+ const visible=land*1.45/Math.max(0.35,townCam.zoom);
+ const margin=Math.max(0,(land-visible)/2)+1.6;
+ const c=land/2;
+ townCam3.tx=Math.max(c-margin,Math.min(c+margin,townCam3.tx));
+ townCam3.ty=Math.max(c-margin,Math.min(c+margin,townCam3.ty));
+}
+function townGroundAt(px,py){
+ /* 画面座標 -> 地面(y=0)との交点 -> グリッド座標（レイキャスト） */
+ const T=town3d;
+ if(!T)return null;
+ const rect=townCanvas.getBoundingClientRect();
+ const ndc=new THREE.Vector2(((px-rect.left)/rect.width)*2-1,-((py-rect.top)/rect.height)*2+1);
+ const ray=new THREE.Raycaster();
+ ray.setFromCamera(ndc,T.camera);
+ const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+ const hit=new THREE.Vector3();
+ if(!ray.ray.intersectPlane(plane,hit))return null;
+ const land=townLand();
+ return [hit.x+land/2,hit.z+land/2];
+}
+function townProject3D(gx,gy,height){
+ const T=town3d;
+ if(!T)return null;
+ const [wx,wz]=townGridToWorld(gx,gy);
+ const v=new THREE.Vector3(wx,height||0,wz).project(T.camera);
+ return [(v.x*0.5+0.5)*townView.w,(-v.y*0.5+0.5)*townView.h];
+}
+function townDraw3D(now,dt){
+ const T=town3d,canvas=townCanvas;
+ const stage=canvas.parentElement;
+ const cssW=stage.clientWidth,cssH=Math.max(320,Math.min(560,Math.round(cssW*0.92)));
+ townView.w=cssW;townView.h=cssH;
+ const glCanvas=T.renderer.domElement;
+ if(glCanvas.width!==Math.round(cssW*Math.min(2,window.devicePixelRatio||1))||canvas.style.height!==cssH+'px'){
+  T.renderer.setSize(cssW,cssH,false);
+  glCanvas.style.height=cssH+'px';
+  canvas.style.height=cssH+'px';
+  canvas.width=Math.round(cssW*Math.min(2,window.devicePixelRatio||1));
+  canvas.height=Math.round(cssH*Math.min(2,window.devicePixelRatio||1));
+ }
+ const land=townLand();
+ if(T.groundLand!==land)townBuildGround3D(land);
+ townUpdateCamera3D(cssW,cssH);
+ townSyncGroundColors();
+ townSyncObjects3D(now);
+ townSyncResidents3D(now);
+ townSyncLights3D();
+ /* 雲を流す */
+ for(const cloud of T.clouds){
+  cloud.position.x+=dt*0.35;
+  if(cloud.position.x>17)cloud.position.x=-17;
+ }
+ /* 粒子 */
+ if(townParticles.length<26&&Math.random()<0.25)townParticles.push(townMakeParticle(false));
+ townParticles=townParticles.filter(p=>p.life>0);
+ const pos=T.points.geometry.attributes.position;
+ const col=T.points.geometry.attributes.color;
+ const phase=townDayPhase();
+ for(let i=0;i<90;i++){
+  const p=townParticles[i];
+  if(p){
+   p.life-=dt;p.gx+=p.vx*dt;p.gy+=p.vy*dt;p.z+=p.vz*dt;
+   if(p.z<0)p.z=0;
+   const [wx,wz]=townGridToWorld(p.gx,p.gy);
+   pos.setXYZ(i,wx,0.25+p.z*0.55,wz);
+   const c=new THREE.Color(phase==='night'?0xbeffaa:new THREE.Color().setHSL(p.hue/360,0.85,0.72).getHex());
+   col.setXYZ(i,c.r,c.g,c.b);
+  }else{
+   pos.setXYZ(i,0,-10,0);
+  }
+ }
+ pos.needsUpdate=true;col.needsUpdate=true;
+ T.renderer.render(T.scene,T.camera);
+ townDrawOverlay3D(now);
+}
+/* 吹き出し・工事バーは2Dオーバーレイに投影して描く */
+function townDrawOverlay3D(now){
+ const ctx=townCtx,canvas=townCanvas;
+ if(!ctx)return;
+ const dpr=Math.min(2,window.devicePixelRatio||1);
+ ctx.setTransform(dpr,0,0,dpr,0,0);
+ ctx.clearRect(0,0,townView.w,townView.h);
+ const t=townState();
+ for(const o of t.objects){
+  if(townIsReady(o))continue;
+  const c=TOWN_CATALOG[o.type];
+  const pt=townProject3D(o.x+c.size/2,o.y+c.size/2,2.05);
+  if(!pt)continue;
+  const [cx,cy]=pt;
+  const total=Math.max(1,(o.readyAt-(o.startedAt||o.readyAt-180000))/1000);
+  const remain=Math.max(0,(o.readyAt-Date.now())/1000);
+  const bw=84,bx=cx-bw/2,by=cy-10;
+  ctx.fillStyle='rgba(255,255,255,0.94)';
+  ctx.beginPath();if(ctx.roundRect)ctx.roundRect(bx,by,bw,22,10);else ctx.rect(bx,by,bw,22);ctx.fill();
+  ctx.fillStyle='#f2a03d';
+  const ratio=Math.max(0,Math.min(1,1-remain/total));
+  if(ratio>0){ctx.beginPath();if(ctx.roundRect)ctx.roundRect(bx+2,by+14,(bw-4)*ratio,6,3);else ctx.rect(bx+2,by+14,(bw-4)*ratio,6);ctx.fill()}
+  ctx.fillStyle='#7a4a20';ctx.font='bold 11px sans-serif';ctx.textAlign='center';
+  ctx.fillText('🚧 あと'+Math.floor(remain/60)+'分'+String(Math.floor(remain%60)).padStart(2,'0')+'秒',cx,by+12);
+ }
+ if(townBubble&&Date.now()<townBubble.until){
+  const w=townResidents.find(r=>r.id===townBubble.residentId);
+  if(w){
+   const pt=townProject3D(w.gx,w.gy,1.05);
+   if(pt){
+    const [cx,cy]=pt;
+    ctx.font='bold 13px sans-serif';
+    const tw=ctx.measureText(townBubble.text).width+22;
+    const bx=Math.max(4,Math.min(townView.w-tw-4,cx-tw/2)),by=cy-34;
+    ctx.fillStyle='rgba(255,255,255,0.96)';
+    ctx.strokeStyle='rgba(190,130,180,0.7)';ctx.lineWidth=1.5;
+    ctx.beginPath();
+    if(ctx.roundRect)ctx.roundRect(bx,by,tw,30,14);else ctx.rect(bx,by,tw,30);
+    ctx.fill();ctx.stroke();
+    ctx.beginPath();ctx.moveTo(cx-6,by+29);ctx.lineTo(cx+6,by+29);ctx.lineTo(cx,by+38);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#6b4a72';ctx.textAlign='center';ctx.fillText(townBubble.text,bx+tw/2,by+20);
+   }
+  }
+ }
+}
+
+function townDraw(now,dt){
+ if(town3dState==='ready'&&town3d)townDraw3D(now,dt);
+ else townDraw2D(now,dt);
+}
+function townPan3D(fromX,fromY,toX,toY){
+ const g1=townGroundAt(fromX,fromY),g2=townGroundAt(toX,toY);
+ if(!g1||!g2)return;
+ townCam3.tx-=g2[0]-g1[0];
+ townCam3.ty-=g2[1]-g1[1];
+ townClampCam3();
+}
 /* ---------- 入力 ---------- */
 function townBindPointer(){
  const canvas=townCanvas;
@@ -2594,9 +3140,15 @@ function townBindPointer(){
      while(dAng<-Math.PI)dAng+=Math.PI*2;
      townCam.rot+=dAng;
     }
-    townCam.x+=midX-townPointer.midX;townCam.y+=midY-townPointer.midY;
-    townZoomAt(midX-rect.left,midY-rect.top,d/townPointer.pinchDist);
-    townClampCam();
+    if(town3dState==='ready'){
+     townPan3D(townPointer.midX,townPointer.midY,midX,midY);
+     townZoomAt(midX-rect.left,midY-rect.top,d/townPointer.pinchDist);
+     townClampCam3();
+    }else{
+     townCam.x+=midX-townPointer.midX;townCam.y+=midY-townPointer.midY;
+     townZoomAt(midX-rect.left,midY-rect.top,d/townPointer.pinchDist);
+     townClampCam();
+    }
    }
    townPointer.pinchDist=d;townPointer.pinchAngle=angle;
    townPointer.midX=midX;townPointer.midY=midY;townPointer.moved=true;
@@ -2612,7 +3164,8 @@ function townBindPointer(){
   const dx=e.clientX-townPointer.lastX,dy=e.clientY-townPointer.lastY;
   if(Math.hypot(e.clientX-townPointer.startX,e.clientY-townPointer.startY)>7)townPointer.moved=true;
   if(townPointer.moved&&townTab!=='road'){
-   townCam.x+=dx;townCam.y+=dy;townClampCam();
+   if(town3dState==='ready')townPan3D(townPointer.lastX,townPointer.lastY,e.clientX,e.clientY);
+   else{townCam.x+=dx;townCam.y+=dy;townClampCam()}
   }
   if(townTab==='road'&&townPointer.moved)townRoadPaint(e.clientX,e.clientY);
   townPointer.lastX=e.clientX;townPointer.lastY=e.clientY;
@@ -2642,6 +3195,18 @@ function townBindPointer(){
 function townZoomAt(mx,my,factor){
  const nz=Math.max(0.35,Math.min(2.6,townCam.zoom*factor));
  const ratio=nz/townCam.zoom;
+ if(town3dState==='ready'){
+  const rect=townCanvas.getBoundingClientRect();
+  const g=townGroundAt(rect.left+mx,rect.top+my);
+  townCam.zoom=nz;
+  if(g&&ratio!==1){
+   const k=1-1/ratio;
+   townCam3.tx+=(g[0]-townCam3.tx)*k;
+   townCam3.ty+=(g[1]-townCam3.ty)*k;
+  }
+  townClampCam3();
+  return;
+ }
  townCam.x=mx-(mx-townCam.x)*ratio;
  townCam.y=my-(my-townCam.y)*ratio;
  townCam.zoom=nz;
@@ -2658,6 +3223,7 @@ function townWorldBounds(){
          minY:Math.min(...ys)-130,maxY:Math.max(...ys)+40};
 }
 function townClampCam(){
+ if(town3dState==='ready'){townClampCam3();return}
  if(!townView.w||!townView.h)return;
  const b=townWorldBounds(),z=townCam.zoom,pad=40;
  const clampAxis=(v,view,min,max)=>{
@@ -2773,6 +3339,7 @@ function townOpen(){
  townBuildUi();
  townState();townCheckRank();townCafeTick();townSyncWalkers();
  townLoadSprites(()=>{townRenderPanel()});
+ townLoad3D();
  townRenderPanel();
  if(!townRaf)townRaf=requestAnimationFrame(townLoop);
  if(typeof setBgmScene==='function')setBgmScene('town');
@@ -2792,5 +3359,5 @@ document.querySelectorAll('.menu-tab').forEach(b=>{
   if(typeof bgmScene!=='undefined'&&bgmScene==='town'&&typeof setBgmScene==='function')setBgmScene('home');
  });
 });
-window.PANTS_TOWN={open:townOpen,state:townState,points:townPoints,rank:townCheckRank,cam:()=>townCam,clampCam:townClampCam,worldBounds:townWorldBounds,view:()=>townView,rushCost:townRushCost,select:townSelectObject,land:townLand,setRot:r=>{townCam.rot=r;townClampCam()},iso:townIso,screenToGrid:townScreenToGrid};
+window.PANTS_TOWN={open:townOpen,state:townState,points:townPoints,rank:townCheckRank,cam:()=>townCam,clampCam:townClampCam,worldBounds:townWorldBounds,view:()=>townView,rushCost:townRushCost,select:townSelectObject,land:townLand,setRot:r=>{townCam.rot=r;townClampCam()},iso:townIso,screenToGrid:townScreenToGrid,is3d:()=>town3dState,project:(gx,gy,h)=>town3dState==='ready'?townProject3D(gx,gy,h||0):null,cam3:()=>townCam3,pan3d:townPan3D,zoomAt:townZoomAt,models:()=>Object.keys(townModels)};
 })();
