@@ -1,0 +1,379 @@
+/* ============================================================
+   パンツ☆ガチャ！ UIデザイン第2弾 2026-12-28 (cache renew2)
+   方向: オシャレでスタイリッシュだけどワクワク可愛い、をさらに凝る
+   参考水準(原則のみ・コピーなし):
+   - Recent / Landdding / The Internet Designs / Modulify templates:
+     大きな余白、タイポ階層、浮遊ドック、ガラス質感、色の節制と一点の鮮やかさ
+   - CTA.gallery: 主CTAだけを際立たせる階層、光沢と押し込み
+   - Neat Icons: 24pxグリッド・丸ライン・状態で動くアイコン原則(素材は既存自作SVG)
+   - Shotreel: 結果/カードのショーケース回転・スタック感
+   - Motion(motionin.design)/motion-design skill:
+     Playful+Premium混成、入場は減速・退場は加速、stagger<500ms、
+     primary/secondary/ambient の3層、anticipation→action→follow-through
+   - Wedoflow / Wonderlist: 水準参考のみ(有料素材不使用)
+   機能/セーブ/アイテム順序には触れない。CSSレイヤーのみ。
+   ============================================================ */
+:root{
+  --ui-ink:#fff9ff; --ui-muted:#c9bde0; --ui-faint:#9d8fc0;
+  --ui-pink:#ff6fc9; --ui-pink-soft:#ffb9e4; --ui-violet:#a97ce0;
+  --ui-sky:#6fe3ff; --ui-gold:#ffd36c; --ui-mint:#7ef0c1;
+  --ui-panel:rgba(38,26,72,.72); --ui-panel-2:rgba(52,36,96,.66);
+  --ui-line:rgba(255,214,244,.16); --ui-line-strong:rgba(255,183,228,.34);
+  --ui-glass:rgba(255,255,255,.07); --ui-glass-2:rgba(255,255,255,.11);
+  --ui-shadow:0 24px 60px rgba(5,2,20,.45),0 4px 16px rgba(5,2,20,.30);
+  --ui-shadow-lift:0 34px 80px rgba(5,2,20,.55),0 10px 28px rgba(122,60,180,.28);
+  --ui-glow-pink:0 0 0 1px rgba(255,111,201,.35),0 12px 34px rgba(255,85,200,.30);
+  --ui-ease:cubic-bezier(.22,1.28,.36,1);
+  --ui-ease-soft:cubic-bezier(.4,0,.2,1);
+  --ui-ease-out:cubic-bezier(.05,.7,.1,1);
+  --ui-r-xl:34px; --ui-r-lg:26px; --ui-r-md:20px; --ui-r-sm:14px;
+  --ui-dock-h:74px;
+}
+html{scrollbar-gutter:stable}
+body{
+  background:
+    radial-gradient(1100px 620px at 85% -10%,rgba(255,111,201,.20),transparent 60%),
+    radial-gradient(900px 560px at -10% 18%,rgba(111,227,255,.13),transparent 58%),
+    radial-gradient(1000px 700px at 50% 115%,rgba(169,124,224,.20),transparent 62%),
+    linear-gradient(180deg,#150e33 0%,#100b25 42%,#0c0820 100%)!important;
+  background-attachment:fixed;
+  letter-spacing:.02em;
+}
+/* ambient層: 星屑と光の粒(pointer-eventsなし、画面を邪魔しない) */
+body::before{
+  content:'';position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.55;
+  background-image:
+    radial-gradient(1.6px 1.6px at 12% 22%,rgba(255,255,255,.85),transparent 60%),
+    radial-gradient(1.2px 1.2px at 78% 14%,rgba(255,214,244,.9),transparent 60%),
+    radial-gradient(1.4px 1.4px at 88% 46%,rgba(160,240,255,.8),transparent 60%),
+    radial-gradient(1.1px 1.1px at 26% 64%,rgba(255,255,255,.65),transparent 60%),
+    radial-gradient(1.5px 1.5px at 62% 82%,rgba(255,227,160,.75),transparent 60%),
+    radial-gradient(1px 1px at 44% 36%,rgba(255,255,255,.55),transparent 60%),
+    radial-gradient(1.3px 1.3px at 6% 86%,rgba(200,180,255,.7),transparent 60%),
+    radial-gradient(1px 1px at 94% 78%,rgba(255,255,255,.6),transparent 60%);
+  animation:ui-twinkle 7s ease-in-out infinite alternate;
+}
+body::after{
+  content:'';position:fixed;inset:auto -20% -32% -20%;height:52vh;z-index:0;pointer-events:none;
+  background:radial-gradient(50% 100% at 50% 100%,rgba(255,111,201,.16),transparent 70%);
+  filter:blur(10px);animation:ui-breathe 9s ease-in-out infinite alternate;
+}
+@keyframes ui-twinkle{from{opacity:.38}to{opacity:.68}}
+@keyframes ui-breathe{from{transform:scaleX(.94);opacity:.7}to{transform:scaleX(1.05);opacity:1}}
+.app-shell{position:relative;z-index:1;padding-bottom:calc(var(--ui-dock-h) + 34px)}
+
+/* ---------- トップバー: 浮遊ガラス ---------- */
+.topbar{
+  position:sticky;top:12px;z-index:60;height:auto!important;min-height:64px;
+  margin-top:12px;padding:10px 16px;border-radius:22px;
+  background:linear-gradient(135deg,rgba(255,255,255,.10),rgba(255,255,255,.045));
+  border:1px solid var(--ui-line);box-shadow:var(--ui-shadow),inset 0 1px 0 rgba(255,255,255,.16);
+  backdrop-filter:blur(18px) saturate(1.35);-webkit-backdrop-filter:blur(18px) saturate(1.35);
+}
+.brand{font-size:21px;letter-spacing:.05em;display:inline-flex;align-items:center;gap:2px}
+.brand-mark{
+  width:38px;height:38px;border-radius:14px;font-size:19px;margin-right:10px;
+  background:linear-gradient(140deg,#ffd7ec,#cdb2ff 55%,#9be7ff);
+  box-shadow:inset 0 1px 0 #fff,0 10px 22px rgba(199,107,184,.38);
+  animation:ui-bob 4.2s ease-in-out infinite;
+}
+@keyframes ui-bob{50%{transform:translateY(-2.5px) rotate(-4deg)}}
+.brand-pants{filter:drop-shadow(0 4px 10px rgba(255,111,201,.55))}
+.top-stats{align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.top-stats .stat{
+  min-width:0;height:44px;padding:6px 13px;border-radius:15px;
+  background:rgba(16,10,40,.42);border:1px solid var(--ui-line);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10);
+  transition:transform .22s var(--ui-ease),border-color .22s,background .22s;
+}
+.top-stats .stat:hover{transform:translateY(-2px);border-color:var(--ui-line-strong);background:rgba(16,10,40,.58)}
+.top-stats .stat b{font-size:17px;font-variant-numeric:tabular-nums}
+.top-stats .stat small{color:var(--ui-faint);letter-spacing:.14em}
+.bonus-button{
+  background:linear-gradient(120deg,#ff8fd2,#b78cff)!important;color:#2a1140!important;
+  font-weight:900;box-shadow:0 10px 26px rgba(255,111,201,.36),inset 0 1px 0 rgba(255,255,255,.65);
+}
+.app-update,.sound-toggle,.reset-chip{
+  background:rgba(16,10,40,.42)!important;border:1px solid var(--ui-line)!important;color:var(--ui-muted)!important;
+  min-height:40px;padding:8px 13px;
+}
+.app-update:hover,.sound-toggle:hover{color:#fff!important;border-color:var(--ui-line-strong)!important}
+.reset-chip{opacity:.78}.reset-chip:hover{opacity:1}
+
+/* ---------- ナビ: 下部フローティングドック ---------- */
+.collection-training-nav{
+  position:fixed!important;left:50%;transform:translateX(-50%);
+  bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:70;
+  display:flex;gap:4px;padding:8px;border-radius:26px!important;
+  background:linear-gradient(160deg,rgba(58,40,108,.82),rgba(28,18,62,.86))!important;
+  border:1px solid var(--ui-line-strong)!important;
+  box-shadow:0 28px 64px rgba(3,1,16,.60),inset 0 1px 0 rgba(255,255,255,.18)!important;
+  backdrop-filter:blur(22px) saturate(1.4);-webkit-backdrop-filter:blur(22px) saturate(1.4);
+  max-width:min(96vw,760px);
+}
+.menu-tab{
+  position:relative;border-radius:19px!important;padding:9px 13px 7px!important;min-width:64px;
+  color:var(--ui-muted)!important;background:transparent!important;border:1px solid transparent!important;
+  display:flex;flex-direction:column;align-items:center;gap:3px;
+}
+.menu-tab .menu-label{font-size:10.5px;font-weight:800;letter-spacing:.1em;line-height:1}
+.menu-tab .menu-icon svg{width:23px;height:23px;stroke-width:1.8}
+.menu-tab:hover{color:#fff!important;background:rgba(255,255,255,.07)!important}
+.menu-tab.active{
+  color:#fff!important;
+  background:linear-gradient(150deg,rgba(255,143,210,.92),rgba(167,124,224,.92))!important;
+  border-color:rgba(255,255,255,.35)!important;
+  box-shadow:0 14px 30px rgba(255,111,201,.38),inset 0 1px 0 rgba(255,255,255,.55)!important;
+  transform:translateY(-4px);
+}
+.menu-tab.active::after{
+  content:'';position:absolute;left:50%;bottom:-7px;width:5px;height:5px;border-radius:50%;
+  background:var(--ui-pink-soft);transform:translateX(-50%);
+  box-shadow:0 0 10px var(--ui-pink);
+}
+.menu-tab.active .menu-icon svg{animation:ui-icon-pop .45s var(--ui-ease) both}
+@keyframes ui-icon-pop{0%{transform:translateY(2px) scale(.8)}55%{transform:translateY(-3px) scale(1.22) rotate(-6deg)}100%{transform:translateY(-1px) scale(1.12)}}
+
+/* ---------- ヒーロー: 雑誌のような階層 ---------- */
+.hero{
+  margin-top:22px;border-radius:var(--ui-r-xl);padding:38px 42px 30px;
+  background:
+    radial-gradient(560px 320px at 88% 8%,rgba(255,111,201,.22),transparent 62%),
+    radial-gradient(480px 300px at 6% 100%,rgba(111,227,255,.13),transparent 60%),
+    linear-gradient(150deg,rgba(255,255,255,.075),rgba(255,255,255,.028));
+  border:1px solid var(--ui-line);box-shadow:var(--ui-shadow),inset 0 1px 0 rgba(255,255,255,.14);
+  overflow:hidden;position:relative;
+}
+.hero::before{
+  content:'PANTS QUEST';position:absolute;right:-8px;top:10px;z-index:0;
+  font-size:64px;font-weight:900;letter-spacing:.12em;line-height:1;
+  color:transparent;-webkit-text-stroke:1px rgba(255,214,244,.13);
+  pointer-events:none;white-space:nowrap;
+}
+.hero-copy,.hero-art{position:relative;z-index:1}
+.eyebrow{color:var(--ui-pink-soft)!important}
+.hero h1{font-size:52px!important;letter-spacing:.045em;text-wrap:balance}
+.hero p{font-size:13.5px;color:var(--ui-muted)}
+.hero-tags span{
+  padding:7px 13px!important;border-radius:999px!important;font-size:11px!important;font-weight:800;
+  color:#f3e9ff!important;transition:transform .22s var(--ui-ease),border-color .22s;
+}
+.hero-tags span:hover{transform:translateY(-2px) rotate(-1deg);border-color:var(--ui-line-strong)!important}
+.hero-pants{animation:ui-float 3.6s ease-in-out infinite}
+@keyframes ui-float{50%{transform:translateY(-15px) rotate(-6deg) scale(1.03)}}
+.orbit{border-color:rgba(234,163,255,.30)!important}
+.orbit-b{border-color:rgba(111,227,255,.30)!important}
+.hero-pickup{filter:drop-shadow(0 22px 34px rgba(5,2,20,.45))}
+
+/* ---------- パネル/カード共通 ---------- */
+.summon-panel,.earn-card,.training-card,.battle-card,.settings-card,.collection-section,
+.dungeon-section,.town-section,.event-panel,.login-card,.collection-reward-card,
+.outfit-card,.factory-card,.quest-selection-panel{
+  background:linear-gradient(160deg,var(--ui-panel-2),var(--ui-panel))!important;
+  border:1px solid var(--ui-line)!important;border-radius:var(--ui-r-lg)!important;
+  box-shadow:var(--ui-shadow),inset 0 1px 0 rgba(255,255,255,.12)!important;
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+}
+.section-head h2,.panel-head h2{font-size:24px;letter-spacing:.04em}
+.section-head,.panel-head{margin-bottom:6px}
+.rates{gap:8px!important}
+.rates>span,.rates span{
+  background:rgba(16,10,40,.45);border:1px solid var(--ui-line);border-radius:999px;padding:5px 10px;
+}
+.earn-card,.settings-card{padding:20px!important}
+.earn-icon{font-size:30px}
+.earn-label{letter-spacing:.12em;color:var(--ui-faint)}
+.earn-progress,.hp-track,.cut-meter{
+  border-radius:999px!important;overflow:hidden;background:rgba(10,6,30,.55)!important;
+  box-shadow:inset 0 1px 3px rgba(0,0,0,.5);
+}
+.earn-progress>*,.hp-track>*{
+  background:linear-gradient(90deg,var(--ui-sky),var(--ui-violet),var(--ui-pink))!important;
+  border-radius:999px;transition:width .6s var(--ui-ease-out);
+}
+
+/* ---------- ガチャ: ゲートと主CTA ---------- */
+.gate{height:196px!important}
+.gate-ring{
+  width:178px!important;height:178px!important;border-color:rgba(255,143,210,.5)!important;
+  box-shadow:0 0 44px rgba(255,85,200,.28),inset 0 0 34px rgba(224,64,255,.20)!important;
+}
+.gate-core{filter:drop-shadow(0 14px 28px rgba(255,111,201,.45))}
+.summon-actions{gap:14px!important}
+.summon-button{
+  border-radius:22px!important;padding:18px 20px!important;min-height:76px;
+  border:1px solid rgba(255,255,255,.28)!important;
+  box-shadow:0 18px 40px rgba(5,2,20,.42),inset 0 1px 0 rgba(255,255,255,.5)!important;
+}
+.summon-button:hover{transform:translateY(-3px)}
+.summon-button.ten{
+  background:linear-gradient(125deg,#ff7ec7,#a97ce0 58%,#6fc7ff)!important;
+  box-shadow:var(--ui-glow-pink),inset 0 1px 0 rgba(255,255,255,.6)!important;
+}
+.summon-button small{opacity:.88;letter-spacing:.08em}
+.coin-sticker{filter:drop-shadow(0 6px 12px rgba(255,211,108,.45))}
+.pity-box,.spark-shop,.gacha-info,.gacha-lineup{
+  border-radius:var(--ui-r-md)!important;border:1px solid var(--ui-line)!important;
+  background:rgba(16,10,40,.40)!important;padding:14px 16px;
+}
+.hint{color:var(--ui-faint);letter-spacing:.06em}
+
+/* ---------- 図鑑: カードの質感とレアリティ ---------- */
+.collection-tools{gap:10px;flex-wrap:wrap}
+.collection-grid{gap:14px!important}
+.collection-grid>*{
+  border-radius:20px!important;border:1px solid var(--ui-line)!important;
+  background:linear-gradient(165deg,rgba(255,255,255,.085),rgba(255,255,255,.03))!important;
+  box-shadow:0 14px 32px rgba(5,2,20,.34),inset 0 1px 0 rgba(255,255,255,.12);
+  overflow:hidden;position:relative;
+}
+.collection-grid>*:hover{
+  transform:translateY(-6px) rotate(-.7deg) scale(1.015);
+  border-color:var(--ui-line-strong)!important;box-shadow:var(--ui-shadow-lift);
+}
+.collection-grid img{transition:transform .45s var(--ui-ease)}
+.collection-grid>*:hover img{transform:scale(1.06) rotate(1.2deg)}
+.text-button{color:var(--ui-pink-soft)!important;font-weight:800;letter-spacing:.06em}
+
+/* ---------- 育成 / ダンジョン / バトル ---------- */
+.training-roster,.quest-fighter-cards,.quest-area-cards,.quest-stage-cards{gap:12px!important}
+.training-roster>*,.quest-fighter-cards>*,.quest-area-cards>*,.quest-stage-cards>*{
+  border-radius:18px!important;border:1px solid var(--ui-line)!important;
+  background:linear-gradient(165deg,rgba(255,255,255,.08),rgba(255,255,255,.028))!important;
+  transition:transform .26s var(--ui-ease),border-color .26s,box-shadow .26s;
+}
+.training-roster>*:hover,.quest-fighter-cards>*:hover,
+.quest-area-cards>*:hover,.quest-stage-cards>*:hover{
+  transform:translateY(-4px);border-color:var(--ui-line-strong)!important;
+  box-shadow:0 18px 38px rgba(5,2,20,.40);
+}
+.fighter-profile{border-radius:var(--ui-r-md)!important}
+.training-actions button,.dungeon-action,.dungeon-start{
+  border-radius:18px!important;min-height:52px;font-weight:900;letter-spacing:.06em;
+}
+.dungeon-start{
+  background:linear-gradient(125deg,#ff7ec7,#a97ce0 60%,#6fc7ff)!important;color:#fff!important;
+  border:1px solid rgba(255,255,255,.3)!important;box-shadow:var(--ui-glow-pink);
+}
+.dungeon-kicker{letter-spacing:.3em;color:var(--ui-sky)}
+.battle-arena{border-radius:var(--ui-r-lg)!important;overflow:hidden;border:1px solid var(--ui-line)!important;box-shadow:var(--ui-shadow)}
+.battle-topbar{
+  background:linear-gradient(180deg,rgba(16,10,40,.72),rgba(16,10,40,.30))!important;
+  backdrop-filter:blur(10px);border-bottom:1px solid var(--ui-line);
+}
+.battle-unit .unit-art{filter:drop-shadow(0 18px 26px rgba(5,2,20,.5))}
+.battle-log{
+  border-radius:16px!important;background:rgba(12,7,34,.66)!important;
+  border:1px solid var(--ui-line)!important;backdrop-filter:blur(8px);line-height:1.75;
+}
+.battle-controls button,.battle-live-controls button{
+  border-radius:16px!important;min-height:50px;font-weight:900;
+  transition:transform .18s var(--ui-ease),filter .18s;
+}
+.battle-controls button:active,.battle-live-controls button:active{transform:scale(.94)}
+.versus{text-shadow:0 0 22px rgba(255,111,201,.8);letter-spacing:.14em}
+
+/* ---------- タウン / 設定 / ミニゲーム ---------- */
+.town-section{overflow:hidden}
+.town-life-btn{border-radius:16px!important;font-weight:800}
+.settings-grid{gap:14px!important}
+.settings-card h3{letter-spacing:.05em}
+.settings-button{
+  border-radius:16px!important;min-height:50px;font-weight:800;width:100%;
+  background:rgba(255,255,255,.07)!important;border:1px solid var(--ui-line)!important;color:#fff!important;
+}
+.settings-button:hover{border-color:var(--ui-line-strong)!important;background:rgba(255,255,255,.11)!important}
+.settings-card.danger{border-color:rgba(255,120,150,.35)!important}
+.factory-hud span,.factory-game-result{
+  background:rgba(16,10,40,.5);border:1px solid var(--ui-line);border-radius:999px;padding:6px 12px;
+}
+.sorting-belt{border-radius:var(--ui-r-md)!important;border:1px solid var(--ui-line)!important}
+
+/* ---------- モーダル / ガチャ演出 ---------- */
+.modal-backdrop{background:rgba(8,4,26,.68)!important;backdrop-filter:blur(10px) saturate(1.2)}
+.reveal-content,.factory-game-card{
+  border-radius:30px!important;border:1px solid var(--ui-line-strong)!important;
+  background:linear-gradient(165deg,rgba(64,44,116,.92),rgba(30,20,66,.94))!important;
+  box-shadow:0 40px 100px rgba(2,0,14,.65),inset 0 1px 0 rgba(255,255,255,.2)!important;
+}
+.reveal-title{letter-spacing:.08em}
+.reveal-rarity{letter-spacing:.34em;font-weight:900}
+.reveal-card{border-radius:24px!important;box-shadow:0 30px 70px rgba(5,2,20,.55),0 0 0 1px rgba(255,214,244,.25)}
+.reveal-actions button,.again-button{border-radius:18px!important;min-height:54px;font-weight:900}
+.pack{filter:drop-shadow(0 30px 50px rgba(5,2,20,.55))}
+.pack-glow{filter:blur(26px);opacity:.85}
+.skip-summon,.skip-reveal,.pack-close,.close{
+  border-radius:999px!important;background:rgba(16,10,40,.55)!important;
+  border:1px solid var(--ui-line)!important;color:var(--ui-muted)!important;min-height:42px;padding:8px 16px;
+}
+.skip-summon:hover,.skip-reveal:hover,.pack-close:hover,.close:hover{color:#fff!important;border-color:var(--ui-line-strong)!important}
+
+/* ---------- スタート画面 ---------- */
+.start-screen{
+  background:
+    radial-gradient(800px 520px at 82% 6%,rgba(255,111,201,.28),transparent 60%),
+    radial-gradient(700px 500px at 8% 96%,rgba(111,227,255,.18),transparent 60%),
+    linear-gradient(180deg,#1a1140,#0d0824)!important;
+}
+.start-card{
+  background:linear-gradient(165deg,rgba(255,255,255,.12),rgba(255,255,255,.045))!important;
+  backdrop-filter:blur(22px) saturate(1.35);border-radius:38px!important;padding:40px 34px!important;
+}
+.start-ribbon{letter-spacing:.34em;color:var(--ui-gold)}
+.start-hero-pants{animation:ui-float 3.4s ease-in-out infinite;filter:drop-shadow(0 24px 36px rgba(255,111,201,.5))}
+.start-title,#start-title{letter-spacing:.05em}
+.start-game-button{
+  min-height:64px;padding:16px 34px!important;font-size:18px;font-weight:900;
+  background:linear-gradient(125deg,#ff7ec7,#a97ce0 60%,#6fc7ff)!important;color:#fff!important;
+  border:1px solid rgba(255,255,255,.35)!important;box-shadow:var(--ui-glow-pink);
+}
+.start-game-button:hover{transform:translateY(-2px) scale(1.015)}
+.start-stats>span{background:rgba(16,10,40,.45)!important;border-color:var(--ui-line)!important}
+.start-footer{letter-spacing:.42em;color:var(--ui-faint)}
+
+/* ---------- フォーム / 細部 ---------- */
+select,input[type="range"]{accent-color:var(--ui-pink)}
+select{
+  background:rgba(16,10,40,.55)!important;color:#fff!important;
+  border:1px solid var(--ui-line)!important;border-radius:13px!important;min-height:42px;
+}
+button{transition:transform .18s var(--ui-ease),filter .18s,background .22s,border-color .22s}
+button:active{transform:scale(.96)}
+button:disabled{opacity:.45;filter:saturate(.5)}
+:focus-visible{outline:3px solid rgba(111,227,255,.65)!important;outline-offset:3px}
+::selection{background:#ff9fd8;color:#38103a}
+::-webkit-scrollbar-thumb{background:linear-gradient(#ff9fd8,#a97ce0,#6fc7ff);border:2px solid #171033}
+
+/* ---------- レスポンシブ: スマホで邪魔しない ---------- */
+@media(max-width:900px){
+  .hero{grid-template-columns:1fr!important;padding:30px 24px 22px}
+  .hero h1{font-size:40px!important}
+  .hero::before{font-size:44px}
+  .topbar{top:8px;padding:9px 12px;border-radius:19px}
+  .brand{font-size:18px}
+  .top-stats{gap:7px}
+  .top-stats .stat{height:40px;padding:5px 10px}
+  .top-stats .stat small{display:none}
+  .reset-chip{display:none}
+}
+@media(max-width:640px){
+  :root{--ui-dock-h:68px}
+  .app-shell{padding-left:14px!important;padding-right:14px!important}
+  .collection-training-nav{width:calc(100vw - 16px);justify-content:space-between;padding:7px 6px;border-radius:24px!important}
+  .menu-tab{min-width:0;flex:1;padding:8px 2px 6px!important;border-radius:17px!important}
+  .menu-tab .menu-label{font-size:9.5px;letter-spacing:.04em}
+  .menu-tab .menu-icon svg{width:22px;height:22px}
+  .hero{padding:26px 20px 18px;border-radius:26px}
+  .hero h1{font-size:34px!important;line-height:1.35!important}
+  .gate{height:168px!important}
+  .summon-actions{flex-direction:column}
+  .summon-button{width:100%}
+  .collection-grid{gap:10px!important}
+  .section-head h2,.panel-head h2{font-size:20px}
+  .start-card{padding:32px 22px!important;border-radius:30px!important}
+  .bonus-button{font-size:12px;padding:8px 11px}
+  .app-update{padding:8px 10px}
+}
+@media(prefers-reduced-motion:reduce){
+  body::before,body::after,.brand-mark,.hero-pants,.start-hero-pants{animation:none!important}
+}
