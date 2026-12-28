@@ -1,0 +1,84 @@
+/* ============================================================
+   パンツ☆ガチャ！ ラグ修正 2026-12-28 (cache perf2)
+   とうま指示:「全体的にラグいです。見た目は変えずに修正」
+   方針: 見た目・色・動きの種類は renew5 のまま。
+   描画コストだけを削る最終レイヤー。JS/セーブ/順序不変。
+
+   原因（静的計測）:
+   - 全CSSで backdrop-filter 56箇所、無限アニメーション125件、
+     box-shadow 498箇所、filter 208箇所。
+   - トップバー/ドックは背景がほぼ不透明(白.92〜.96)なのに
+     backdrop blur 18〜22px が常時かかり、アニメーションする
+     背景の上で毎フレーム全幅を再ぼかししていた（最大要因）。
+   - 主CTAの脈動が box-shadow 自体をアニメーション（毎フレーム再描画）。
+   - 進捗バーの background-position アニメが常時ペイント。
+   - 図鑑189枚など大量カードに content-visibility が無く、
+     画面外までレイアウト/ペイント対象だった。
+   ============================================================ */
+
+/* 1) ほぼ不透明なガラス面の backdrop-filter を外す。
+      背景色はそのままなので見た目はほぼ同一。 */
+.topbar,.collection-training-nav,
+.modal-backdrop,.start-screen,.reveal-content,.factory-game-card{
+  backdrop-filter:none!important;
+  -webkit-backdrop-filter:none!important;
+}
+/* モーダル背面は blur の代わりに少しだけ濃くして同じ沈み方に */
+.modal-backdrop{background:rgba(120,85,140,.44)!important}
+
+/* 2) 全画面背景2層: will-change 常駐をやめ、レイヤーを固定。
+      動き（星屑ドリフト/aurora）はそのまま。 */
+body::before,body::after{
+  will-change:auto!important;
+  contain:strict;
+}
+
+/* 3) 主CTA脈動: scale のみアニメーション。影は静止値で固定し、
+      リングの広がりだけをやめる（光沢・beam・色の流れは維持）。 */
+@keyframes g5-cta-pulse{
+  0%,100%{transform:scale(1)}
+  50%{transform:scale(1.035)}
+}
+.summon-button,.start-game-button{
+  box-shadow:0 18px 40px rgba(205,110,185,.50),
+    inset 0 2px 0 rgba(255,255,255,.88),
+    inset 0 -8px 18px rgba(217,174,78,.32)!important;
+  will-change:auto!important;
+}
+
+/* 4) 進捗バー: 静的な獲得バーは流れを止め（柄は残る）、
+      バトル中HP/カットメーターだけ流す。 */
+.earn-progress>*{animation:none!important}
+
+/* 5) 大量カード: 画面外はレイアウト/ペイントをスキップ。
+      見た目・並びは同一、スクロールが軽くなる。 */
+.collection-grid>*,.training-roster>*,.quest-fighter-cards>*,
+.quest-area-cards>*,.quest-stage-cards>*,.milestone-list>*{
+  content-visibility:auto;
+  contain-intrinsic-size:auto 190px;
+}
+
+/* 6) 浮遊要素の二重 drop-shadow を1つに（影の色味は維持）。
+      transform アニメ中の filter 再描画を半減。 */
+.hero-pickup{
+  filter:drop-shadow(0 24px 34px rgba(220,130,180,.45))!important;
+  will-change:auto!important;
+}
+.pack{filter:drop-shadow(0 24px 38px rgba(201,140,170,.38))!important}
+.start-hero-pants{filter:drop-shadow(0 20px 28px rgba(238,117,173,.42))!important}
+.reveal-card{will-change:auto!important}
+
+/* 7) カード/ボタンの transition から box-shadow・filter を外す。
+      影は即時切替（見た目ほぼ同一）、transform の spring は維持。 */
+button,.menu-tab,.earn-card,.settings-card,.top-stats .stat,
+.collection-grid>*,.training-roster>*,.quest-fighter-cards>*,
+.quest-area-cards>*,.quest-stage-cards>*,.hero{
+  transition-property:transform,background-color,color,border-color,opacity!important;
+}
+
+/* 8) スマホ: 背景アニメの合成負荷をさらに下げる。
+      動きは残し、星屑層の不透明度アニメだけ止める。 */
+@media(max-width:640px){
+  body::before{animation:g5-star-drift 16s ease-in-out infinite alternate!important}
+  .hero-pickup{filter:drop-shadow(0 16px 24px rgba(220,130,180,.42))!important}
+}
