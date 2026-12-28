@@ -1,0 +1,554 @@
+/* ============================================================
+   パンツ☆ガチャ！ UIゴツ派手リニューアル 2026-12-28 (cache renew5)
+   とうま指示:「もっともっとゴツく、画面がオシャレに派手に動く」
+   絶対条件: 明るいパステル維持（暗くしない）。
+   メニュー右ずれ禁止: ドックは left/right固定＋margin auto、
+   transform/入場アニメーションをドック本体に付けない。
+   参考手法（原則のみ自作再現・コードコピーなし・有料不使用）:
+   - React Bits: aurora背景、星屑、shiny text、spotlight、tilt
+   - Aceternity UI: bento風カード群、micro-interactions
+   - Motion-Primitives: spring入場・画面遷移の原則
+   - Cult UI: Shift card風 hover開示（renew4継承＋強化）
+   - Animate UI: springピル、toast/モーダル、progress光沢
+   - Libraries.dev: border beam、magnetic、gooey、liquid metal光沢
+   - CTA.gallery / Recent / Landdding等: 主CTAを画面の主役にする
+     階層と余白の原則のみ（React/有料素材は不使用）
+   React前提部品はプレーンHTMLのためCSSのみで再現。
+   JS/セーブ/アイテム順序には触れない。CSSレイヤーのみ。
+   負荷配慮: transform/opacity中心、blurはスマホで軽減、
+   無限アニメは小さな要素と背景2層のみ。reduced-motion対応。
+   復元ポイント: renew4 commit dbd5cff3
+   ============================================================ */
+:root{
+  --g5-ink:#4c3462;
+  --g5-pink:#f06bab; --g5-rose:#e8509b; --g5-violet:#9d7be0;
+  --g5-sky:#6fc3e8; --g5-mint:#63d6ae; --g5-gold:#d9ae4e;
+  --g5-champagne:#f6e3ae;
+  --g5-line-gold:rgba(217,174,78,.55);
+  --g5-shadow:0 22px 48px rgba(140,90,165,.20),0 4px 14px rgba(140,90,165,.12);
+  --g5-shadow-deep:0 34px 72px rgba(140,90,175,.28),0 8px 22px rgba(140,90,175,.16);
+  --g5-spring:cubic-bezier(.2,1.55,.32,1);
+  --g5-spring-soft:cubic-bezier(.22,1.3,.36,1);
+  --g5-out:cubic-bezier(.05,.8,.12,1);
+}
+html{overflow-x:hidden}
+body{overflow-x:clip;color:var(--g5-ink)!important}
+
+/* ============================================================
+   背景: 明るいauroraがゆっくり流れ、星屑が漂う
+   （React Bits原則。暗い星空にはしない）
+   ============================================================ */
+body::before{
+  opacity:.8;
+  background-image:
+    radial-gradient(2.6px 2.6px at 8% 16%,rgba(240,107,171,.75),transparent 60%),
+    radial-gradient(2px 2px at 84% 10%,rgba(217,174,78,.85),transparent 60%),
+    radial-gradient(2.4px 2.4px at 92% 42%,rgba(111,195,232,.70),transparent 60%),
+    radial-gradient(1.8px 1.8px at 22% 60%,rgba(246,227,174,.95),transparent 60%),
+    radial-gradient(2.4px 2.4px at 66% 86%,rgba(240,107,171,.60),transparent 60%),
+    radial-gradient(1.8px 1.8px at 44% 32%,rgba(157,123,224,.65),transparent 60%),
+    radial-gradient(2.2px 2.2px at 5% 88%,rgba(99,214,174,.65),transparent 60%),
+    radial-gradient(1.8px 1.8px at 96% 74%,rgba(246,227,174,.80),transparent 60%),
+    radial-gradient(1.6px 1.6px at 34% 7%,rgba(157,123,224,.60),transparent 60%),
+    radial-gradient(1.6px 1.6px at 74% 56%,rgba(240,107,171,.55),transparent 60%),
+    radial-gradient(3px 3px at 56% 18%,rgba(255,255,255,.9),transparent 60%),
+    radial-gradient(2.8px 2.8px at 16% 40%,rgba(255,255,255,.85),transparent 60%);
+  animation:g5-star-drift 16s ease-in-out infinite alternate!important;
+  will-change:transform,opacity;
+}
+@keyframes g5-star-drift{
+  0%{transform:translate3d(0,0,0) scale(1);opacity:.55}
+  50%{opacity:.9}
+  100%{transform:translate3d(-14px,18px,0) scale(1.04);opacity:.65}
+}
+body::after{
+  filter:none!important;
+  background:
+    radial-gradient(55% 100% at 22% 100%,rgba(255,183,220,.55),transparent 70%),
+    radial-gradient(48% 92% at 82% 100%,rgba(196,225,255,.50),transparent 70%),
+    radial-gradient(38% 76% at 55% 100%,rgba(246,227,174,.45),transparent 70%);
+  animation:g5-aurora 13s ease-in-out infinite alternate!important;
+  will-change:transform,opacity;
+}
+@keyframes g5-aurora{
+  0%{transform:translate3d(-3%,0,0) scaleX(.94) skewX(-2deg);opacity:.8}
+  50%{opacity:1}
+  100%{transform:translate3d(3%,-1.5%,0) scaleX(1.07) skewX(2deg);opacity:.85}
+}
+
+/* ============================================================
+   画面遷移: 表示された画面がspringで跳ね入る＋子要素stagger
+   （Motion-Primitives原則。mode-hidden解除で再スタート）
+   ============================================================ */
+main{perspective:1200px}
+[data-view-part]:not(.mode-hidden){
+  animation:g5-screen-in .62s var(--g5-spring) backwards;
+}
+@keyframes g5-screen-in{
+  0%{opacity:0;transform:translateY(34px) scale(.972)}
+  55%{opacity:1;transform:translateY(-6px) scale(1.008)}
+  78%{transform:translateY(2px) scale(.998)}
+  100%{opacity:1;transform:translateY(0) scale(1)}
+}
+[data-view-part]:not(.mode-hidden)>*{
+  animation:g5-child-in .58s var(--g5-spring) backwards;
+}
+[data-view-part]:not(.mode-hidden)>*:nth-child(1){animation-delay:.03s}
+[data-view-part]:not(.mode-hidden)>*:nth-child(2){animation-delay:.09s}
+[data-view-part]:not(.mode-hidden)>*:nth-child(3){animation-delay:.15s}
+[data-view-part]:not(.mode-hidden)>*:nth-child(4){animation-delay:.21s}
+[data-view-part]:not(.mode-hidden)>*:nth-child(5){animation-delay:.27s}
+[data-view-part]:not(.mode-hidden)>*:nth-child(6){animation-delay:.33s}
+[data-view-part]:not(.mode-hidden)>*:nth-child(n+7){animation-delay:.38s}
+@keyframes g5-child-in{
+  0%{opacity:0;transform:translateY(24px) scale(.965)}
+  60%{opacity:1;transform:translateY(-4px) scale(1.012)}
+  100%{opacity:1;transform:translateY(0) scale(1)}
+}
+/* カード群のstagger（先頭12枚まで。大量描画でも重くしない） */
+.earnings-grid>*,
+.settings-grid>*,
+.collection-grid>*:nth-child(-n+12),
+.training-roster>*:nth-child(-n+12),
+.quest-fighter-cards>*:nth-child(-n+12),
+.quest-area-cards>*,
+.quest-stage-cards>*:nth-child(-n+12),
+.milestone-list>*{
+  animation:g5-card-in .55s var(--g5-spring) backwards;
+}
+.earnings-grid>*:nth-child(2),.settings-grid>*:nth-child(2),
+.collection-grid>*:nth-child(2),.training-roster>*:nth-child(2),
+.quest-area-cards>*:nth-child(2),.milestone-list>*:nth-child(2){animation-delay:.06s}
+.earnings-grid>*:nth-child(3),.settings-grid>*:nth-child(3),
+.collection-grid>*:nth-child(3),.training-roster>*:nth-child(3),
+.quest-area-cards>*:nth-child(3),.milestone-list>*:nth-child(3){animation-delay:.12s}
+.earnings-grid>*:nth-child(4),.settings-grid>*:nth-child(4),
+.collection-grid>*:nth-child(4),.training-roster>*:nth-child(4),
+.quest-area-cards>*:nth-child(4),.milestone-list>*:nth-child(4){animation-delay:.18s}
+.collection-grid>*:nth-child(5),.training-roster>*:nth-child(5),
+.quest-fighter-cards>*:nth-child(5),.quest-stage-cards>*:nth-child(5){animation-delay:.24s}
+.collection-grid>*:nth-child(6),.training-roster>*:nth-child(6),
+.quest-fighter-cards>*:nth-child(6),.quest-stage-cards>*:nth-child(6){animation-delay:.30s}
+.collection-grid>*:nth-child(n+7):nth-child(-n+12),
+.training-roster>*:nth-child(n+7):nth-child(-n+12),
+.quest-fighter-cards>*:nth-child(n+7):nth-child(-n+12),
+.quest-stage-cards>*:nth-child(n+7):nth-child(-n+12){animation-delay:.36s}
+@keyframes g5-card-in{
+  0%{opacity:0;transform:translateY(26px) scale(.92) rotate(-1.2deg)}
+  60%{opacity:1;transform:translateY(-5px) scale(1.03) rotate(.5deg)}
+  100%{opacity:1;transform:translateY(0) scale(1) rotate(0)}
+}
+
+/* ============================================================
+   ゴツさ: 太い白枠＋金リング＋深い影＋見出しの存在感
+   ============================================================ */
+.hero,.summon-panel,.earn-card,.training-card,.battle-card,.settings-card,
+.collection-section,.dungeon-section,.town-section,.event-panel,.login-card,
+.collection-reward-card,.outfit-card,.factory-card,.quest-selection-panel,
+.earnings-section{
+  border:2px solid #fff!important;
+  box-shadow:var(--g5-shadow),inset 0 2px 0 #fff,
+    inset 0 0 0 1px rgba(233,216,238,.95),
+    inset 0 0 0 3px rgba(255,255,255,.45),
+    inset 0 0 0 4px var(--g5-line-gold)!important;
+}
+.summon-panel,.hero{box-shadow:var(--g5-shadow-deep),inset 0 2px 0 #fff,
+  inset 0 0 0 1px rgba(233,216,238,.95),inset 0 0 0 4px rgba(255,255,255,.5),
+  inset 0 0 0 5px var(--g5-line-gold)!important}
+.section-head h2,.panel-head h2,.hero h1{
+  font-weight:900!important;
+  text-shadow:0 2px 0 rgba(255,255,255,.9),0 6px 18px rgba(240,107,171,.18);
+}
+.section-head::after,.panel-head::after{height:2px!important;border-radius:2px;
+  background:linear-gradient(90deg,var(--g5-gold),var(--g5-pink) 45%,var(--g5-violet) 75%,transparent)!important}
+.eyebrow,.dungeon-kicker{color:#c2508f!important}
+
+/* shiny textを速く・派手に（React Bits原則） */
+.hero h1 em,.start-title span,#start-title span,.reveal-title,.brand>span{
+  animation-duration:3.6s!important;
+}
+
+/* ============================================================
+   トップバー: 上からspring入場、ロゴとステータスが跳ねる
+   ============================================================ */
+.topbar{
+  border:2px solid #fff!important;
+  box-shadow:var(--g5-shadow),inset 0 2px 0 #fff,inset 0 0 0 1px var(--g5-line-gold)!important;
+  animation:g5-topbar-in .7s var(--g5-spring) backwards;
+}
+@keyframes g5-topbar-in{
+  0%{opacity:0;transform:translateY(-30px) scale(.97)}
+  60%{opacity:1;transform:translateY(4px) scale(1.008)}
+  100%{opacity:1;transform:translateY(0) scale(1)}
+}
+.brand-mark{display:inline-block;animation:g5-mark-wiggle 4.5s ease-in-out infinite}
+@keyframes g5-mark-wiggle{
+  0%,82%,100%{transform:rotate(0) scale(1)}
+  86%{transform:rotate(-9deg) scale(1.14)}
+  90%{transform:rotate(8deg) scale(1.14)}
+  94%{transform:rotate(-4deg) scale(1.07)}
+}
+.brand-pants{display:inline-block;animation:g5-bob 2.6s ease-in-out infinite}
+@keyframes g5-bob{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-4px) rotate(4deg)}}
+.top-stats .stat{border-width:2px!important;
+  transition:transform .34s var(--g5-spring),box-shadow .3s,border-color .3s}
+.top-stats .stat:hover{transform:translateY(-4px) scale(1.07) rotate(-1deg)}
+.top-stats .stat:active{transform:scale(.93)}
+
+/* ============================================================
+   ドック: 中央固定を死守しつつ、タブがstagger入場＋gooey強化
+   （Animate UI springピル / Libraries.dev gooey原則）
+   ドック本体にはtransform/animationを付けない（右ずれ防止）
+   ============================================================ */
+.collection-training-nav{
+  position:fixed!important;
+  left:8px!important;right:8px!important;
+  margin-left:auto!important;margin-right:auto!important;
+  transform:none!important;animation:none!important;
+  width:auto!important;max-width:min(760px,calc(100vw - 16px))!important;
+  box-sizing:border-box!important;
+  border:2px solid #fff!important;
+  box-shadow:0 28px 60px rgba(140,90,175,.30),0 6px 18px rgba(240,107,171,.20),
+    inset 0 2px 0 #fff,inset 0 0 0 1px var(--g5-line-gold)!important;
+}
+.menu-tab{
+  animation:g5-tab-in .6s var(--g5-spring) backwards;
+  transition:transform .36s var(--g5-spring),background .25s,color .25s,box-shadow .3s;
+}
+.menu-tab:nth-child(1){animation-delay:.05s}.menu-tab:nth-child(2){animation-delay:.11s}
+.menu-tab:nth-child(3){animation-delay:.17s}.menu-tab:nth-child(4){animation-delay:.23s}
+.menu-tab:nth-child(5){animation-delay:.29s}.menu-tab:nth-child(6){animation-delay:.35s}
+.menu-tab:nth-child(7){animation-delay:.41s}
+@keyframes g5-tab-in{
+  0%{opacity:0;transform:translateY(26px) scale(.8)}
+  60%{opacity:1;transform:translateY(-5px) scale(1.08)}
+  100%{opacity:1;transform:translateY(0) scale(1)}
+}
+.menu-tab:hover{transform:translateY(-5px) scale(1.06)}
+.menu-tab:active{transform:translateY(1px) scale(.88,.94);transition-duration:.07s}
+.menu-tab .menu-icon{transition:transform .38s var(--g5-spring)}
+.menu-tab:hover .menu-icon{transform:translateY(-3px) scale(1.28) rotate(-7deg)}
+.menu-tab.active{
+  background:linear-gradient(150deg,#ff8fc0,#c79ae9 55%,#eec96f 135%)!important;
+  background-size:200% 200%!important;
+  box-shadow:0 16px 34px rgba(220,110,175,.52),inset 0 2px 0 rgba(255,255,255,.85),
+    inset 0 -8px 16px rgba(217,174,78,.35)!important;
+  animation:g5-gooey .62s var(--g5-spring),g5-active-sheen 3.2s ease-in-out infinite alternate;
+}
+@keyframes g5-gooey{
+  0%{transform:scale(.78,1.22) translateY(2px)}
+  38%{transform:scale(1.16,.84) translateY(-5px)}
+  62%{transform:scale(.94,1.08) translateY(-2px)}
+  82%{transform:scale(1.04,.97)}
+  100%{transform:scale(1,1)}
+}
+@keyframes g5-active-sheen{from{background-position:0% 40%}to{background-position:100% 60%}}
+.menu-tab.active .menu-icon{animation:g5-icon-pop .62s var(--g5-spring)}
+@keyframes g5-icon-pop{
+  0%{transform:translateY(2px) scale(.7) rotate(10deg)}
+  55%{transform:translateY(-6px) scale(1.42) rotate(-10deg)}
+  100%{transform:translateY(-2px) scale(1.18) rotate(0)}
+}
+.menu-tab.active::after{animation:g5-dot-pulse 1.6s ease-in-out infinite}
+@keyframes g5-dot-pulse{
+  0%,100%{transform:translateX(-50%) scale(1);opacity:1}
+  50%{transform:translateX(-50%) scale(1.7);opacity:.75}
+}
+
+/* ============================================================
+   ヒーロー: tilt spotlight shiny、浮遊装飾が踊る
+   ============================================================ */
+.hero{position:relative}
+.hero-pickup{
+  animation:g5-hero-float 3.8s ease-in-out infinite;
+  filter:drop-shadow(0 26px 38px rgba(220,130,180,.42))
+         drop-shadow(0 0 34px rgba(246,227,174,.75))!important;
+  will-change:transform;
+}
+@keyframes g5-hero-float{
+  0%,100%{transform:translateY(0) rotate(-2.2deg) scale(1)}
+  50%{transform:translateY(-14px) rotate(2.4deg) scale(1.035)}
+}
+.hero .orbit{animation:g5-orbit-spin 22s linear infinite}
+.hero .orbit-b{animation:g5-orbit-spin-r 30s linear infinite}
+@keyframes g5-orbit-spin{to{transform:rotate(342deg)}}
+@keyframes g5-orbit-spin-r{to{transform:rotate(-306deg)}}
+.hero .spark{animation:g5-spark-pop 1.9s ease-in-out infinite}
+.hero .s2{animation-delay:.45s}.hero .s3{animation-delay:.9s}
+@keyframes g5-spark-pop{
+  0%,100%{transform:scale(.75) rotate(0);opacity:.55}
+  50%{transform:scale(1.45) rotate(40deg);opacity:1}
+}
+.hero-tags span{border-width:2px!important;font-weight:800;
+  transition:transform .36s var(--g5-spring),border-color .25s,box-shadow .3s}
+.hero-tags span:hover{transform:translateY(-4px) scale(1.08) rotate(-2deg);
+  box-shadow:0 14px 26px rgba(217,174,78,.30)}
+.hero-tags span:active{transform:scale(.92)}
+@media(hover:hover) and (pointer:fine){
+  .hero{transition:transform .5s var(--g5-spring-soft),box-shadow .4s}
+  .hero:hover{transform:perspective(1100px) rotateX(1.1deg) rotateY(-1.1deg) translateY(-3px);
+    box-shadow:var(--g5-shadow-deep),inset 0 2px 0 #fff,inset 0 0 0 5px var(--g5-line-gold)!important}
+}
+
+/* ============================================================
+   ボタン全般: ゴツい立体感＋magnetic風hover＋押し込み
+   （Libraries.dev magnetic / CTA.gallery階層の原則）
+   ============================================================ */
+button{
+  transition:transform .34s var(--g5-spring),filter .25s,box-shadow .3s,background-color .25s;
+  -webkit-tap-highlight-color:transparent;
+}
+@media(hover:hover) and (pointer:fine){
+  button:hover{transform:translateY(-3px) scale(1.045);filter:brightness(1.06) saturate(1.1)}
+}
+button:active{transform:translateY(2px) scale(.93);transition-duration:.07s;filter:brightness(.99)}
+.menu-tab:active,.summon-button:active,.start-game-button:active{transition-duration:.07s}
+
+/* 主CTA: 脈動＋border beam高速化＋liquid metal光沢の流れ */
+.summon-button,.start-game-button{
+  border:2px solid rgba(255,255,255,.85)!important;
+  font-weight:900!important;letter-spacing:.04em;
+  background-size:220% 220%!important;
+  animation:g5-cta-pulse 2.2s ease-in-out infinite,g5-cta-flow 4.5s ease-in-out infinite alternate;
+  will-change:transform;
+}
+.summon-button.ten{animation-duration:1.7s,3.6s}
+.summon-button::before,.start-game-button::before{
+  padding:3px!important;animation-duration:2.4s!important;
+}
+@keyframes g5-cta-pulse{
+  0%,100%{transform:scale(1);box-shadow:0 16px 36px rgba(205,110,185,.45),
+    0 0 0 0 rgba(240,107,171,.45),inset 0 2px 0 rgba(255,255,255,.85),
+    inset 0 -8px 18px rgba(217,174,78,.30)}
+  50%{transform:scale(1.035);box-shadow:0 22px 46px rgba(205,110,185,.55),
+    0 0 0 12px rgba(240,107,171,0),inset 0 2px 0 rgba(255,255,255,.9),
+    inset 0 -8px 18px rgba(217,174,78,.35)}
+}
+@keyframes g5-cta-flow{from{background-position:0% 45%}to{background-position:100% 55%}}
+.summon-button:hover,.start-game-button:hover{animation-play-state:paused;
+  transform:translateY(-5px) scale(1.06)!important}
+.summon-button:active,.start-game-button:active{animation-play-state:paused;
+  transform:translateY(3px) scale(.94)!important}
+.dungeon-start,.earn-button,.again-button,.bonus-button{
+  border:2px solid rgba(255,255,255,.8)!important;font-weight:900!important;
+  box-shadow:0 14px 30px rgba(205,110,185,.38),inset 0 2px 0 rgba(255,255,255,.85),
+    inset 0 -6px 14px rgba(157,123,224,.28)!important;
+}
+.dungeon-start:hover,.earn-button:hover,.again-button:hover,.bonus-button:hover{
+  transform:translateY(-4px) scale(1.05)!important}
+.dungeon-start:active,.earn-button:active,.again-button:active,.bonus-button:active{
+  transform:translateY(2px) scale(.93)!important}
+
+/* ガチャゲート: 輪が回って脈打つ、星が瞬く */
+.gate-ring{border-width:2px!important;animation:g5-gate-spin 14s linear infinite}
+@keyframes g5-gate-spin{to{transform:rotate(360deg)}}
+.gate-core,.gate-icon{animation:g5-gate-bob 2.8s ease-in-out infinite}
+@keyframes g5-gate-bob{
+  0%,100%{transform:translateY(0) scale(1)}
+  50%{transform:translateY(-8px) scale(1.07) rotate(-3deg)}
+}
+.gate-stars{animation:g5-spark-pop 2.2s ease-in-out infinite}
+.rates>span,.rates span{border-width:2px!important;font-weight:800;
+  transition:transform .34s var(--g5-spring)}
+.rates>span:hover,.rates span:hover{transform:translateY(-3px) scale(1.1) rotate(-2deg)}
+
+/* ============================================================
+   カード: tilt spotlight強化＋色のリズム（bento原則）
+   ============================================================ */
+.earn-card{border-width:2px!important;
+  transition:transform .42s var(--g5-spring),box-shadow .35s}
+.earn-card:nth-child(1){background:linear-gradient(160deg,#fff,#ffeef6)!important}
+.earn-card:nth-child(2){background:linear-gradient(160deg,#fff,#eef6ff)!important}
+.earn-card:nth-child(3){background:linear-gradient(160deg,#fff,#fff7e2)!important}
+.earn-card:nth-child(4){background:linear-gradient(160deg,#fff,#effff5)!important}
+@media(hover:hover) and (pointer:fine){
+  .earn-card:hover{transform:translateY(-8px) rotate(-.7deg) scale(1.025);
+    box-shadow:var(--g5-shadow-deep),inset 0 0 0 1px var(--g5-line-gold)!important}
+  .collection-grid>*:hover,.training-roster>*:hover,.quest-fighter-cards>*:hover,
+  .quest-area-cards>*:hover,.quest-stage-cards>*:hover{
+    transform:translateY(-9px) perspective(700px) rotateX(5deg) rotateY(-4deg) scale(1.045)!important;
+  }
+}
+.earn-icon{display:inline-block;transition:transform .42s var(--g5-spring)}
+.earn-card:hover .earn-icon{transform:translateY(-5px) scale(1.3) rotate(-8deg)}
+.earn-card:active{transform:scale(.96)}
+.collection-grid>*,.training-roster>*,.quest-fighter-cards>*,
+.quest-area-cards>*,.quest-stage-cards>*{
+  border-width:2px!important;
+  transition:transform .42s var(--g5-spring),box-shadow .35s,border-color .3s;
+}
+.collection-grid>*:active,.training-roster>*:active,
+.quest-fighter-cards>*:active,.quest-area-cards>*:active,
+.quest-stage-cards>*:active{transform:scale(.94)!important;transition-duration:.07s}
+.settings-card{transition:transform .4s var(--g5-spring),box-shadow .35s}
+@media(hover:hover) and (pointer:fine){
+  .settings-card:hover{transform:translateY(-5px) scale(1.012)}
+}
+.settings-button{border-width:2px!important;font-weight:800}
+.settings-button:hover{transform:translateY(-3px) scale(1.03)}
+.settings-button:active{transform:scale(.94)}
+
+/* 進捗バー: ストライプが流れる光沢（Animate UI progress原則） */
+.earn-progress>*,.hp-track>*,.cut-meter>*{
+  background-image:
+    repeating-linear-gradient(115deg,rgba(255,255,255,.38) 0 10px,transparent 10px 20px),
+    linear-gradient(100deg,#ff8fc0,#eec96f 55%,#c79ae9)!important;
+  background-size:56px 100%,220% 100%!important;
+  animation:g5-bar-flow 1.1s linear infinite!important;
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.9),0 0 16px rgba(238,201,111,.75)!important;
+}
+@keyframes g5-bar-flow{
+  from{background-position:0 0,0% 50%}
+  to{background-position:56px 0,220% 50%}
+}
+
+/* ============================================================
+   バトル: VSが脈打ち、ユニットが弾む、操作ボタンがゴツい
+   ============================================================ */
+.versus{display:inline-block;animation:g5-vs-pulse 1.8s ease-in-out infinite}
+@keyframes g5-vs-pulse{
+  0%,100%{transform:scale(1) rotate(-3deg)}
+  50%{transform:scale(1.22) rotate(3deg)}
+}
+.battle-unit{animation:g5-unit-bob 2.4s ease-in-out infinite}
+.enemy-unit{animation-delay:1.2s}
+@keyframes g5-unit-bob{
+  0%,100%{transform:translateY(0)}
+  50%{transform:translateY(-6px)}
+}
+.battle-controls button,.battle-live-controls button{
+  border:2px solid rgba(255,255,255,.85)!important;font-weight:900!important;
+  box-shadow:0 10px 24px rgba(140,90,175,.30),inset 0 2px 0 rgba(255,255,255,.85)!important;
+}
+.battle-controls button:hover,.battle-live-controls button:hover{
+  transform:translateY(-4px) scale(1.08)!important}
+.battle-controls button:active,.battle-live-controls button:active{
+  transform:scale(.9)!important}
+.battle-log{border-width:2px!important}
+
+/* ============================================================
+   モーダル/トースト/結果カード: spring＋showcase
+   ============================================================ */
+.modal:not(.hidden) .reveal-content,
+.modal:not(.hidden) .factory-game-card{
+  animation:g5-modal-in .66s var(--g5-spring)!important;
+}
+@keyframes g5-modal-in{
+  0%{opacity:0;transform:translateY(52px) scale(.88) rotate(-1.4deg)}
+  55%{opacity:1;transform:translateY(-9px) scale(1.03) rotate(.6deg)}
+  78%{transform:translateY(3px) scale(.995)}
+  100%{opacity:1;transform:translateY(0) scale(1) rotate(0)}
+}
+.reveal-card{
+  position:relative;
+  border:2px solid #fff!important;
+  animation:g5-reveal-show .85s var(--g5-spring) backwards,
+            g5-reveal-float 3.6s ease-in-out .9s infinite;
+  will-change:transform;
+}
+@keyframes g5-reveal-show{
+  0%{opacity:0;transform:perspective(900px) rotateY(88deg) translateY(30px) scale(.85)}
+  55%{opacity:1;transform:perspective(900px) rotateY(-9deg) translateY(-8px) scale(1.04)}
+  78%{transform:perspective(900px) rotateY(4deg) scale(.995)}
+  100%{opacity:1;transform:perspective(900px) rotateY(0) translateY(0) scale(1)}
+}
+@keyframes g5-reveal-float{
+  0%,100%{transform:translateY(0) rotate(-.6deg)}
+  50%{transform:translateY(-9px) rotate(.7deg)}
+}
+/* showcase光沢スイープ（背景位置アニメで枠外にはみ出さない） */
+.reveal-card::after{
+  content:'';position:absolute;inset:0;z-index:2;pointer-events:none;
+  border-radius:inherit;
+  background:linear-gradient(115deg,transparent 38%,rgba(255,255,255,.55) 50%,transparent 62%);
+  background-size:260% 100%;background-position:130% 0;
+  animation:g5-shine-sweep 2.8s ease-in-out .7s infinite;
+}
+@keyframes g5-shine-sweep{
+  0%{background-position:130% 0}
+  45%,100%{background-position:-130% 0}
+}
+.reveal-rarity{animation:g5-spark-pop 2s ease-in-out infinite;display:inline-block}
+.reveal-actions button,.again-button{font-weight:900!important}
+.secret-code-toast{
+  animation:g5-toast-in .62s var(--g5-spring)!important;
+  border-width:2px!important;font-weight:900!important;
+}
+@keyframes g5-toast-in{
+  0%{opacity:0;transform:translate(-50%,-30px) scale(.8) rotate(-2deg)}
+  55%{opacity:1;transform:translate(-50%,5px) scale(1.06) rotate(1deg)}
+  100%{opacity:1;transform:translate(-50%,0) scale(1) rotate(0)}
+}
+.pack{animation:g5-pack-bob 3s ease-in-out infinite}
+@keyframes g5-pack-bob{
+  0%,100%{transform:translateY(0) rotate(-1.4deg)}
+  50%{transform:translateY(-12px) rotate(1.6deg) scale(1.02)}
+}
+
+/* ============================================================
+   スタート画面: 派手な入場＋浮遊＋主CTA脈動
+   ============================================================ */
+.start-card{animation:g5-modal-in .8s var(--g5-spring)!important;border-width:2px!important}
+.start-hero-pants{display:inline-block;animation:g5-hero-float 3.4s ease-in-out infinite}
+.start-orbit-one{animation:g5-orbit-spin 26s linear infinite}
+.start-orbit-two{animation:g5-orbit-spin-r 36s linear infinite}
+.start-stats>span{border-width:2px!important;
+  animation:g5-card-in .6s var(--g5-spring) backwards;
+  transition:transform .36s var(--g5-spring)}
+.start-stats>span:nth-child(2){animation-delay:.12s}
+.start-stats>span:nth-child(3){animation-delay:.24s}
+.start-stats>span:hover{transform:translateY(-4px) scale(1.07) rotate(-1.5deg)}
+.start-ribbon{animation:g5-spark-pop 2.6s ease-in-out infinite;display:inline-block}
+.start-sky-stars{animation:g5-star-drift 12s ease-in-out infinite alternate}
+
+/* ============================================================
+   スマホ: blur軽減・動きは残すが振幅を抑える・横はみ出し防止
+   ============================================================ */
+@media(max-width:640px){
+  .collection-training-nav{
+    left:8px!important;right:8px!important;width:auto!important;
+    max-width:calc(100vw - 16px)!important;
+    backdrop-filter:blur(12px) saturate(1.3);
+    -webkit-backdrop-filter:blur(12px) saturate(1.3);
+  }
+  .topbar{backdrop-filter:blur(10px) saturate(1.25);
+    -webkit-backdrop-filter:blur(10px) saturate(1.25)}
+  .modal-backdrop{backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+  body::before{opacity:.6}
+  @keyframes g5-screen-in{
+    0%{opacity:0;transform:translateY(24px) scale(.98)}
+    55%{opacity:1;transform:translateY(-4px) scale(1.005)}
+    100%{opacity:1;transform:translateY(0) scale(1)}
+  }
+  .menu-tab:hover{transform:none}
+  .menu-tab.active{animation:g5-gooey .62s var(--g5-spring),g5-active-sheen 3.2s ease-in-out infinite alternate}
+  .hero:hover{transform:none}
+}
+@media(hover:none){
+  button:hover{transform:none;filter:none}
+  .summon-button:hover,.start-game-button:hover{animation-play-state:running}
+  .earn-card:hover,.settings-card:hover{transform:none}
+  .collection-grid>*:hover,.training-roster>*:hover{transform:none!important}
+}
+
+/* ============================================================
+   reduced-motion: 派手な動きを全て止める
+   ============================================================ */
+@media(prefers-reduced-motion:reduce){
+  body::before,body::after,.topbar,.brand-mark,.brand-pants,.menu-tab,
+  .menu-tab.active,.menu-tab.active .menu-icon,.menu-tab.active::after,
+  [data-view-part]:not(.mode-hidden),[data-view-part]:not(.mode-hidden)>*,
+  .earnings-grid>*,.settings-grid>*,.collection-grid>*,.training-roster>*,
+  .quest-fighter-cards>*,.quest-area-cards>*,.quest-stage-cards>*,
+  .milestone-list>*,.hero-pickup,.hero .orbit,.hero .orbit-b,.hero .spark,
+  .summon-button,.start-game-button,.gate-ring,.gate-core,.gate-icon,
+  .gate-stars,.earn-progress>*,.hp-track>*,.cut-meter>*,.versus,
+  .battle-unit,.reveal-content,.factory-game-card,.reveal-card,
+  .reveal-card::after,.reveal-rarity,.secret-code-toast,.pack,
+  .start-card,.start-hero-pants,.start-orbit-one,.start-orbit-two,
+  .start-stats>span,.start-ribbon,.start-sky-stars{
+    animation:none!important;
+  }
+  button,.menu-tab,.earn-card,.settings-card,.hero,.top-stats .stat,
+  .collection-grid>*,.training-roster>*{transition:none!important}
+}
