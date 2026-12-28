@@ -1,0 +1,475 @@
+/* ============================================================
+   パンツ☆ガチャ！ UI最高級リニューアル 2026-12-28 (cache renew4)
+   とうま指示: 6サイトを使って「より高級感のある、面白く
+   オシャレでワクワクする最高のUIに」
+   絶対条件: 明るいパステル維持（暗くしない）。高級感は
+   白・クリーム・パステル＋金/シャンパンアクセント、ガラス、
+   細い罫、余白、タイポ階層で出す。
+   参考手法（原則のみ自作再現・コードコピーなし・有料不使用）:
+   - React Bits: shiny/gradient text、spotlight、aurora背景、
+     星屑、カードtilt風hover
+   - Aceternity UI: bento風の見た目、direction-aware風hover、
+     micro-interactions（有料部品は不使用）
+   - Motion-Primitives: spring感のある入場・遷移の原則
+   - Cult UI: Shift card風 hover開示（補助情報の滑らかな開示）
+   - Animate UI: springピルタブ、toast/モーダル入場、
+     progress光沢、sliding-number風の数字表示
+   - Libraries.dev: Border beam風の枠光、Magnetic風hover、
+     Gooey風ドックアクティブ、Liquid Metal風の光沢CTA
+   React前提の部品はプレーンHTMLのためCSSのみで再現。
+   JS/セーブ/アイテム順序には触れない。CSSレイヤーのみ。
+   復元ポイント: renew3 commit 84ced33d
+   ============================================================ */
+@property --lx-beam{syntax:'<angle>';initial-value:0deg;inherits:false}
+:root{
+  color-scheme:light;
+  --lx-ink:#503a5e; --lx-muted:#8a7396; --lx-faint:#ab97b5;
+  --lx-cream:#fffaf2; --lx-paper:#fffdfb;
+  --lx-pink:#ee75ad; --lx-rose:#e85f9e; --lx-violet:#a987df;
+  --lx-sky:#7fc7e8; --lx-mint:#7fd8b8;
+  --lx-gold:#c9a24b; --lx-gold-soft:#e6c87a; --lx-champagne:#f3e2b3;
+  --lx-line:rgba(233,216,238,.95);
+  --lx-line-gold:rgba(201,162,75,.38);
+  --lx-glass:linear-gradient(150deg,rgba(255,255,255,.94),rgba(255,249,252,.86) 55%,rgba(250,245,255,.90));
+  --lx-shadow:0 18px 44px rgba(122,84,140,.13),0 2px 10px rgba(122,84,140,.07);
+  --lx-shadow-lift:0 30px 64px rgba(122,84,158,.20),0 6px 16px rgba(122,84,158,.10);
+  --lx-spring:cubic-bezier(.22,1.36,.36,1);
+  --lx-soft:cubic-bezier(.4,0,.2,1);
+  --lx-out:cubic-bezier(.05,.7,.1,1);
+}
+
+/* ---------- 背景: 明るいaurora / mesh（React Bits原則） ---------- */
+html{overflow-x:hidden}
+body{
+  color:var(--lx-ink)!important;overflow-x:clip;
+  background:
+    radial-gradient(900px 560px at 88% -8%,rgba(255,205,230,.75),transparent 60%),
+    radial-gradient(820px 540px at -12% 22%,rgba(214,231,255,.70),transparent 58%),
+    radial-gradient(760px 520px at 55% 112%,rgba(255,238,200,.75),transparent 60%),
+    radial-gradient(620px 460px at 18% 78%,rgba(226,214,255,.55),transparent 60%),
+    linear-gradient(150deg,#fff9fb 0%,#faf5ff 46%,#fffaf1 100%)!important;
+  background-attachment:fixed;
+  letter-spacing:.015em;
+}
+/* 星屑・きらめき（明るい粒のみ、暗い星空にしない） */
+body::before{
+  opacity:.65;
+  background-image:
+    radial-gradient(2.2px 2.2px at 10% 18%,rgba(238,117,173,.65),transparent 60%),
+    radial-gradient(1.6px 1.6px at 82% 12%,rgba(201,162,75,.70),transparent 60%),
+    radial-gradient(1.9px 1.9px at 90% 44%,rgba(127,199,232,.60),transparent 60%),
+    radial-gradient(1.5px 1.5px at 24% 62%,rgba(230,200,122,.75),transparent 60%),
+    radial-gradient(1.9px 1.9px at 64% 84%,rgba(238,117,173,.50),transparent 60%),
+    radial-gradient(1.4px 1.4px at 44% 34%,rgba(169,135,223,.55),transparent 60%),
+    radial-gradient(1.7px 1.7px at 6% 88%,rgba(127,216,184,.55),transparent 60%),
+    radial-gradient(1.4px 1.4px at 95% 76%,rgba(230,200,122,.60),transparent 60%),
+    radial-gradient(1.3px 1.3px at 34% 8%,rgba(169,135,223,.50),transparent 60%),
+    radial-gradient(1.3px 1.3px at 72% 58%,rgba(238,117,173,.45),transparent 60%);
+  animation:lx-twinkle 8s ease-in-out infinite alternate;
+}
+body::after{
+  background:
+    radial-gradient(55% 100% at 50% 100%,rgba(255,205,230,.42),transparent 70%),
+    radial-gradient(40% 80% at 88% 0%,rgba(243,226,179,.35),transparent 70%);
+  animation:lx-breathe 11s ease-in-out infinite alternate;
+}
+@keyframes lx-twinkle{from{opacity:.42}to{opacity:.72}}
+@keyframes lx-breathe{from{transform:scaleX(.96);opacity:.75}to{transform:scaleX(1.04);opacity:1}}
+
+/* ---------- タイポ階層: 細い罫＋字間＋金アクセント ---------- */
+.eyebrow,.dungeon-kicker,.start-eyebrow,.pack-eyebrow{
+  letter-spacing:.32em!important;font-weight:800;
+}
+.section-head h2,.panel-head h2{color:#543d68!important;letter-spacing:.04em}
+.section-head,.panel-head{position:relative}
+.section-head::after,.panel-head::after{
+  content:'';display:block;height:1px;margin-top:10px;
+  background:linear-gradient(90deg,var(--lx-line-gold),rgba(238,117,173,.35) 42%,transparent 88%);
+}
+h1,h2,h3{text-wrap:balance}
+
+/* Shiny / gradient text（React Bits原則） */
+.hero h1 em,.start-title span,#start-title span,.reveal-title{
+  background-image:linear-gradient(100deg,#e85f9e 0%,#c9a24b 28%,#f3e2b3 46%,#a987df 68%,#e85f9e 100%)!important;
+  background-size:220% 100%!important;
+  -webkit-background-clip:text;background-clip:text;
+  -webkit-text-fill-color:transparent;color:transparent!important;
+  animation:lx-shine-text 6s ease-in-out infinite alternate;
+}
+@keyframes lx-shine-text{from{background-position:0% 50%}to{background-position:100% 50%}}
+.brand span:last-child{
+  background-image:linear-gradient(100deg,#e85f9e,#c9a24b,#a987df);
+  -webkit-background-clip:text;background-clip:text;
+  -webkit-text-fill-color:transparent;color:transparent!important;
+}
+
+/* ---------- トップバー: 浮遊ガラス＋シャンパンの細罫 ---------- */
+.topbar{
+  background:linear-gradient(140deg,rgba(255,255,255,.92),rgba(255,250,244,.78))!important;
+  border:1px solid rgba(255,255,255,.9)!important;
+  box-shadow:var(--lx-shadow),inset 0 1px 0 #fff,inset 0 0 0 1px var(--lx-line-gold)!important;
+  backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);
+}
+.brand-mark{
+  background:linear-gradient(145deg,#fff,#ffe3f0 55%,#f3e2b3)!important;
+  box-shadow:inset 0 1px 0 #fff,0 8px 20px rgba(201,162,75,.28),0 0 0 1px var(--lx-line-gold)!important;
+}
+/* Sliding number風ステータス（Animate UI原則） */
+.top-stats .stat{
+  background:linear-gradient(160deg,rgba(255,255,255,.92),rgba(255,250,242,.82))!important;
+  border:1px solid var(--lx-line)!important;
+  box-shadow:0 8px 20px rgba(122,84,140,.09),inset 0 1px 0 #fff!important;
+  transition:transform .28s var(--lx-spring),box-shadow .28s,border-color .28s;
+}
+.top-stats .stat:hover{transform:translateY(-2px) scale(1.03);border-color:var(--lx-line-gold)!important;
+  box-shadow:0 14px 28px rgba(201,162,75,.20),inset 0 1px 0 #fff!important}
+.top-stats .stat b,.start-stats b{
+  font-variant-numeric:tabular-nums;letter-spacing:.02em;
+  background-image:linear-gradient(180deg,#6b4d80,#503a5e);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+}
+.top-stats .stat small{letter-spacing:.18em}
+
+/* ---------- ドック: 中央固定維持＋Gooey風アクティブ ---------- */
+/* 右ずれ再発禁止: left/right固定＋margin auto、transform不使用 */
+.collection-training-nav{
+  position:fixed!important;
+  left:8px!important;right:8px!important;
+  margin-left:auto!important;margin-right:auto!important;
+  transform:none!important;animation:none!important;
+  width:auto!important;max-width:min(760px,calc(100vw - 16px))!important;
+  box-sizing:border-box!important;
+  background:linear-gradient(160deg,rgba(255,255,255,.96),rgba(255,248,240,.92))!important;
+  border:1px solid rgba(255,255,255,.95)!important;
+  box-shadow:0 24px 54px rgba(122,84,140,.20),inset 0 1px 0 #fff,inset 0 0 0 1px var(--lx-line-gold)!important;
+  backdrop-filter:blur(22px) saturate(1.45);-webkit-backdrop-filter:blur(22px) saturate(1.45);
+}
+.menu-tab{
+  position:relative;border-radius:19px!important;
+  transition:transform .34s var(--lx-spring),background .25s,color .25s,box-shadow .25s;
+}
+.menu-tab:hover{transform:translateY(-3px)}
+.menu-tab:active{transform:translateY(0) scale(.94)}
+.menu-tab .menu-icon{transition:transform .34s var(--lx-spring)}
+.menu-tab:hover .menu-icon{transform:translateY(-2px) scale(1.12) rotate(-4deg)}
+/* springピル＋gooeyな膨らみ（Animate UI / Libraries.dev原則） */
+.menu-tab.active{
+  color:#fff!important;
+  background:linear-gradient(150deg,#f48bb8,#c79ae9 58%,#e6c87a 130%)!important;
+  border-color:rgba(255,255,255,.7)!important;
+  box-shadow:0 12px 28px rgba(201,130,170,.42),inset 0 1px 0 rgba(255,255,255,.75),inset 0 -6px 14px rgba(201,162,75,.28)!important;
+  animation:lx-gooey .55s var(--lx-spring);
+}
+@keyframes lx-gooey{
+  0%{transform:scale(.86,1.10)}45%{transform:scale(1.08,.92)}
+  72%{transform:scale(.97,1.03)}100%{transform:scale(1,1)}
+}
+.menu-tab.active .menu-icon{transform:translateY(-2px) scale(1.14)}
+.menu-tab.active::after{
+  background:radial-gradient(circle,#f3e2b3,#ee75ad)!important;
+  box-shadow:0 0 10px rgba(230,200,122,.9),0 0 4px rgba(238,117,173,.8)!important;
+}
+
+/* ---------- ヒーロー: bento風の主面＋シャンパン二重罫 ---------- */
+.hero{
+  background:
+    radial-gradient(circle at 84% 36%,rgba(255,218,237,.95) 0,transparent 28%),
+    radial-gradient(circle at 93% 82%,rgba(230,220,255,.9) 0,transparent 32%),
+    radial-gradient(circle at 12% 92%,rgba(255,240,214,.9) 0,transparent 30%),
+    linear-gradient(122deg,#fffefd,#fff5f9 52%,#f6f0ff)!important;
+  border:1px solid #fff!important;
+  box-shadow:var(--lx-shadow),inset 0 0 0 1px var(--lx-line),inset 0 0 0 5px rgba(255,255,255,.55),inset 0 0 0 6px var(--lx-line-gold)!important;
+}
+.hero-tags span{
+  background:rgba(255,255,255,.78)!important;border:1px solid var(--lx-line)!important;
+  box-shadow:0 4px 14px rgba(122,84,140,.08),inset 0 1px 0 #fff;
+  transition:transform .3s var(--lx-spring),border-color .25s,box-shadow .25s;
+}
+.hero-tags span:hover{transform:translateY(-2px) rotate(-1deg);border-color:var(--lx-line-gold)!important;
+  box-shadow:0 10px 22px rgba(201,162,75,.20)}
+.hero-pickup{filter:drop-shadow(0 22px 34px rgba(201,140,170,.32)) drop-shadow(0 0 26px rgba(243,226,179,.55))}
+.hero-caption{letter-spacing:.22em}
+
+/* ---------- パネル/カード: 白ガラス＋金の細罫＋spotlight ---------- */
+.summon-panel,.earn-card,.training-card,.battle-card,.settings-card,.collection-section,
+.dungeon-section,.town-section,.event-panel,.login-card,.collection-reward-card,
+.outfit-card,.factory-card,.quest-selection-panel,.earnings-section{
+  background:var(--lx-glass)!important;
+  border:1px solid #fff!important;
+  box-shadow:var(--lx-shadow),inset 0 1px 0 #fff,inset 0 0 0 1px var(--lx-line)!important;
+  color:var(--lx-ink)!important;
+  transition:box-shadow .35s var(--lx-soft);
+}
+.summon-panel{
+  box-shadow:var(--lx-shadow-lift),inset 0 1px 0 #fff,inset 0 0 0 1px var(--lx-line-gold)!important;
+}
+/* bento風: ホームの稼ぎカード群に大小のリズムと色の節制 */
+.earnings-grid{gap:14px}
+.earn-card{position:relative;overflow:hidden}
+.earn-card::before{
+  content:'';position:absolute;inset:0;pointer-events:none;opacity:0;
+  background:radial-gradient(420px circle at 50% 0%,rgba(243,226,179,.55),transparent 65%);
+  transition:opacity .4s var(--lx-soft);
+}
+.earn-card:hover::before{opacity:1}
+.earn-card:hover{box-shadow:var(--lx-shadow-lift),inset 0 0 0 1px var(--lx-line-gold)!important}
+.earn-icon{filter:drop-shadow(0 8px 16px rgba(201,162,75,.35))}
+
+/* ---------- 主CTA: Border beam枠光＋Liquid Metal風光沢 ---------- */
+/* Libraries.dev原則: 枠を金色の光が走る。::after既存shineと併用 */
+.summon-button,.start-game-button{position:relative;isolation:isolate;overflow:hidden}
+.summon-button::before,.start-game-button::before{
+  content:'';position:absolute;inset:0;border-radius:inherit;padding:2px;z-index:2;
+  background:conic-gradient(from var(--lx-beam),
+    transparent 0deg,transparent 250deg,
+    rgba(243,226,179,.95) 300deg,#fff 330deg,rgba(238,117,173,.9) 355deg,transparent 360deg);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;mask-composite:exclude;
+  pointer-events:none;animation:lx-beam-spin 3.6s linear infinite;
+}
+@keyframes lx-beam-spin{to{--lx-beam:360deg}}
+.summon-button{
+  background:linear-gradient(115deg,#f48bb8,#c79ae9 55%,#a9a3ef)!important;
+  box-shadow:0 16px 36px rgba(188,118,182,.38),inset 0 1px 0 rgba(255,255,255,.75),inset 0 -8px 18px rgba(201,162,75,.22)!important;
+  transition:transform .34s var(--lx-spring),box-shadow .3s,filter .3s;
+}
+.summon-button.ten{
+  background:linear-gradient(115deg,#e6c87a,#f48bb8 48%,#c79ae9)!important;
+  box-shadow:0 16px 38px rgba(201,162,75,.42),inset 0 1px 0 rgba(255,255,255,.85),inset 0 -8px 18px rgba(238,117,173,.25)!important;
+}
+/* Magnetic風hover: 吸い寄せられるような浮き＋拡大（CSS再現） */
+.summon-button:hover,.start-game-button:hover,.dungeon-start:hover,.earn-button:hover{
+  transform:translateY(-4px) scale(1.035)!important;filter:brightness(1.07) saturate(1.08);
+}
+.summon-button:active,.start-game-button:active,.dungeon-start:active,.earn-button:active{
+  transform:translateY(1px) scale(.97)!important;transition-duration:.08s;
+}
+.start-game-button{
+  background:linear-gradient(115deg,#f48bb8,#c79ae9 58%,#e6c87a 135%)!important;
+  box-shadow:0 18px 42px rgba(188,118,182,.42),inset 0 1px 0 rgba(255,255,255,.8)!important;
+  transition:transform .34s var(--lx-spring),box-shadow .3s,filter .3s;
+}
+.bonus-button{
+  background:linear-gradient(115deg,#e6c87a,#f48bb8)!important;color:#fff!important;
+  box-shadow:0 10px 26px rgba(201,162,75,.36),inset 0 1px 0 rgba(255,255,255,.8)!important;
+  transition:transform .32s var(--lx-spring),filter .25s;
+}
+.bonus-button:hover{transform:translateY(-2px) scale(1.04);filter:brightness(1.06)}
+.dungeon-start,.earn-button,.again-button{
+  transition:transform .32s var(--lx-spring),filter .25s,box-shadow .3s;
+}
+
+/* ガチャゲート: シャンパンの輪 */
+.gate-ring{
+  border-color:rgba(230,200,122,.75)!important;
+  box-shadow:0 0 42px rgba(238,117,173,.28),0 0 18px rgba(230,200,122,.45),inset 0 0 32px rgba(199,154,233,.24)!important;
+}
+.rates>span,.rates span{
+  background:rgba(255,255,255,.85);border:1px solid var(--lx-line);color:#775a88;
+  font-variant-numeric:tabular-nums;
+}
+.pity-box,.spark-shop,.gacha-info,.gacha-lineup{
+  border:1px solid var(--lx-line)!important;
+  background:linear-gradient(160deg,rgba(255,255,255,.88),rgba(255,250,242,.80))!important;
+  box-shadow:inset 0 1px 0 #fff,0 8px 20px rgba(122,84,140,.07);
+}
+
+/* ---------- 進捗バー光沢（Animate UI progress原則） ---------- */
+.earn-progress,.hp-track,.cut-meter{
+  background:linear-gradient(180deg,#f6ecf7,#efe2f3)!important;
+  box-shadow:inset 0 1px 3px rgba(122,84,140,.18),inset 0 -1px 0 #fff;
+  overflow:hidden;border-radius:999px;
+}
+.earn-progress>* ,.hp-track>*,.cut-meter>*{
+  background-image:linear-gradient(100deg,#f48bb8,#e6c87a 55%,#c79ae9)!important;
+  background-size:200% 100%!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 0 12px rgba(230,200,122,.55);
+  animation:lx-bar-shine 2.8s linear infinite;
+  transition:width .6s var(--lx-out);
+}
+@keyframes lx-bar-shine{from{background-position:0% 50%}to{background-position:200% 50%}}
+
+/* ---------- 図鑑/育成/クエスト: spotlight＋tilt＋Shift開示 ---------- */
+.collection-grid>*,.training-roster>*,.quest-fighter-cards>*,
+.quest-area-cards>*,.quest-stage-cards>*{
+  position:relative;overflow:hidden;
+  border:1px solid var(--lx-line)!important;
+  background:linear-gradient(165deg,#fff,#fff9f4)!important;
+  box-shadow:0 12px 28px rgba(122,84,140,.10),inset 0 1px 0 #fff!important;
+  color:var(--lx-ink)!important;
+  transition:transform .38s var(--lx-spring),box-shadow .35s,border-color .3s;
+  transform-style:preserve-3d;
+}
+/* spotlight: hoverで上部から金色の光が差す */
+.collection-grid>*::before,.training-roster>*::before,.quest-fighter-cards>*::before,
+.quest-area-cards>*::before,.quest-stage-cards>*::before{
+  content:'';position:absolute;inset:0;z-index:1;pointer-events:none;opacity:0;
+  background:
+    radial-gradient(340px circle at 50% -10%,rgba(243,226,179,.65),transparent 62%),
+    linear-gradient(180deg,rgba(255,255,255,.5),transparent 42%);
+  transition:opacity .4s var(--lx-soft);
+}
+.collection-grid>*:hover,.training-roster>*:hover,.quest-fighter-cards>*:hover,
+.quest-area-cards>*:hover,.quest-stage-cards>*:hover{
+  transform:translateY(-6px) rotateX(3deg) rotateY(-2deg) scale(1.02);
+  border-color:var(--lx-line-gold)!important;
+  box-shadow:var(--lx-shadow-lift),0 0 0 1px var(--lx-line-gold)!important;
+}
+.collection-grid>*:hover::before,.training-roster>*:hover::before,
+.quest-fighter-cards>*:hover::before,.quest-area-cards>*:hover::before,
+.quest-stage-cards>*:hover::before{opacity:1}
+.collection-grid>*:active,.training-roster>*:active{transform:translateY(-2px) scale(.985)}
+/* Shift card風: 画像が少し寄り、補助グラデが開く */
+.collection-grid>* img,.training-roster>* img{transition:transform .5s var(--lx-out),filter .4s}
+.collection-grid>*:hover img,.training-roster>*:hover img{
+  transform:scale(1.07) translateY(-3px);filter:drop-shadow(0 14px 22px rgba(201,140,170,.35));
+}
+.collection-grid>*::after,.training-roster>*::after{
+  content:'';position:absolute;left:0;right:0;bottom:0;height:38%;z-index:1;pointer-events:none;
+  background:linear-gradient(180deg,transparent,rgba(255,243,230,.75));
+  opacity:0;transform:translateY(12px);transition:opacity .4s,transform .45s var(--lx-out);
+}
+.collection-grid>*:hover::after,.training-roster>*:hover::after{opacity:1;transform:translateY(0)}
+.text-button{color:#d14f92!important;transition:transform .3s var(--lx-spring)}
+.text-button:hover{transform:translateX(3px)}
+
+/* ---------- バトル ---------- */
+.battle-arena{border:1px solid var(--lx-line)!important;
+  box-shadow:var(--lx-shadow),inset 0 0 0 1px rgba(255,255,255,.7)!important}
+.battle-topbar{
+  background:linear-gradient(180deg,rgba(255,255,255,.92),rgba(255,250,242,.60))!important;
+  border-bottom:1px solid var(--lx-line-gold)!important;color:var(--lx-ink)!important;
+}
+.battle-log{background:rgba(255,255,255,.90)!important;border:1px solid var(--lx-line)!important;color:var(--lx-ink)!important}
+.versus{
+  background-image:linear-gradient(100deg,#e85f9e,#c9a24b,#a987df);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  text-shadow:none!important;filter:drop-shadow(0 4px 14px rgba(238,117,173,.45));
+}
+.battle-controls button,.battle-live-controls button{
+  transition:transform .3s var(--lx-spring),filter .25s;
+}
+.battle-controls button:hover,.battle-live-controls button:hover{transform:translateY(-3px) scale(1.04)}
+.battle-controls button:active,.battle-live-controls button:active{transform:scale(.94)}
+
+/* ---------- 設定/タウン/ミニゲーム ---------- */
+.settings-button{
+  background:linear-gradient(160deg,rgba(255,255,255,.92),rgba(255,250,242,.84))!important;
+  border:1px solid var(--lx-line)!important;color:#664b75!important;
+  transition:transform .3s var(--lx-spring),border-color .25s,box-shadow .3s;
+}
+.settings-button:hover{transform:translateY(-2px);border-color:var(--lx-line-gold)!important;
+  box-shadow:0 12px 26px rgba(201,162,75,.18)}
+.settings-card.danger{border-color:rgba(255,150,175,.65)!important}
+.factory-hud span,.factory-game-result{
+  background:rgba(255,255,255,.88);border:1px solid var(--lx-line);color:var(--lx-ink);
+  font-variant-numeric:tabular-nums;
+}
+select{background:rgba(255,255,255,.92)!important;color:#664b75!important;
+  border:1px solid var(--lx-line)!important;border-radius:12px}
+select:focus{border-color:var(--lx-line-gold)!important;outline:3px solid rgba(230,200,122,.35)}
+
+/* ---------- モーダル/トースト入場（Animate UI / Motion-Primitives原則） ---------- */
+.modal-backdrop{background:rgba(122,90,140,.36)!important;
+  backdrop-filter:blur(6px) saturate(1.2);-webkit-backdrop-filter:blur(6px) saturate(1.2)}
+.reveal-content,.factory-game-card{
+  border:1px solid #fff!important;
+  background:linear-gradient(165deg,#fffefd,#fff6f9 55%,#f7f1ff)!important;
+  box-shadow:0 36px 88px rgba(122,84,140,.30),inset 0 1px 0 #fff,inset 0 0 0 1px var(--lx-line-gold)!important;
+  color:var(--lx-ink)!important;
+  animation:lx-modal-in .55s var(--lx-spring);
+}
+@keyframes lx-modal-in{
+  from{opacity:0;transform:translateY(26px) scale(.94)}
+  60%{opacity:1;transform:translateY(-4px) scale(1.012)}
+  to{opacity:1;transform:translateY(0) scale(1)}
+}
+.reveal-card{
+  box-shadow:0 28px 64px rgba(122,84,140,.24),0 0 0 1px var(--lx-line-gold),0 0 44px rgba(243,226,179,.55)!important;
+}
+.reveal-rarity{letter-spacing:.3em}
+.pack{filter:drop-shadow(0 26px 44px rgba(201,140,170,.35)) drop-shadow(0 0 30px rgba(243,226,179,.5))}
+.skip-summon,.skip-reveal,.pack-close,.close{
+  background:rgba(255,255,255,.90)!important;border:1px solid var(--lx-line)!important;color:#806a8b!important;
+  transition:transform .3s var(--lx-spring),color .25s,border-color .25s;
+}
+.skip-summon:hover,.skip-reveal:hover,.pack-close:hover,.close:hover{
+  transform:translateY(-2px) scale(1.05);color:#714b86!important;border-color:var(--lx-line-gold)!important;
+}
+/* 小さいピル型トースト維持（邪魔しない）＋spring入場 */
+.secret-code-toast{
+  border:1px solid var(--lx-line-gold)!important;
+  background:linear-gradient(110deg,#fff6d8,#fff,#ffe6f3)!important;
+  box-shadow:0 10px 28px rgba(201,162,75,.30),inset 0 1px 0 #fff!important;
+  animation:lx-toast-in .5s var(--lx-spring)!important;
+}
+@keyframes lx-toast-in{
+  from{opacity:0;transform:translate(-50%,-14px) scale(.92)}
+  60%{opacity:1;transform:translate(-50%,2px) scale(1.02)}
+  to{opacity:1;transform:translate(-50%,0) scale(1)}
+}
+
+/* ---------- スタート画面: 明るいaurora＋シャンパン罫 ---------- */
+.start-screen{
+  background:
+    radial-gradient(860px 560px at 84% 4%,rgba(255,209,232,.85),transparent 60%),
+    radial-gradient(760px 540px at 6% 96%,rgba(214,231,255,.85),transparent 60%),
+    radial-gradient(640px 460px at 50% 55%,rgba(255,240,214,.65),transparent 62%),
+    linear-gradient(180deg,#fff7fb,#f7f1ff)!important;
+}
+.start-card{
+  background:linear-gradient(165deg,rgba(255,255,255,.95),rgba(255,250,242,.84))!important;
+  border:1px solid #fff!important;
+  box-shadow:var(--lx-shadow-lift),inset 0 1px 0 #fff,inset 0 0 0 1px var(--lx-line),inset 0 0 0 6px rgba(255,255,255,.5),inset 0 0 0 7px var(--lx-line-gold)!important;
+  color:var(--lx-ink)!important;
+  animation:lx-modal-in .65s var(--lx-spring);
+}
+.start-ribbon{color:var(--lx-gold)!important;letter-spacing:.34em}
+.start-hero-pants{filter:drop-shadow(0 22px 34px rgba(238,117,173,.38)) drop-shadow(0 0 30px rgba(243,226,179,.6))}
+.start-title,#start-title{color:#543d68!important;letter-spacing:.03em}
+.start-stats>span{
+  background:linear-gradient(160deg,rgba(255,255,255,.92),rgba(255,250,242,.84))!important;
+  border:1px solid var(--lx-line)!important;color:#664b75!important;
+  box-shadow:0 8px 20px rgba(122,84,140,.08),inset 0 1px 0 #fff;
+}
+.start-footer{color:var(--lx-faint)!important;letter-spacing:.3em}
+
+/* ---------- 細部 ---------- */
+:focus-visible{outline:3px solid rgba(201,162,75,.55)!important;outline-offset:2px}
+::selection{background:#f9c6e4;color:#5b2a52}
+::-webkit-scrollbar-thumb{background:linear-gradient(#f7a8c9,#e6c87a,#c79ae9);border:2px solid #fff6fa;border-radius:999px}
+button{-webkit-tap-highlight-color:transparent}
+img{max-width:100%}
+
+/* ---------- スマホ: ドック全幅均等・横スクロールなし・負荷配慮 ---------- */
+@media(max-width:640px){
+  .collection-training-nav{
+    left:8px!important;right:8px!important;width:auto!important;
+    max-width:calc(100vw - 16px)!important;justify-content:space-between;
+    backdrop-filter:blur(16px) saturate(1.35);-webkit-backdrop-filter:blur(16px) saturate(1.35);
+  }
+  .menu-tab{min-width:0!important;flex:1 1 0!important}
+  .menu-tab:hover{transform:none}
+  .collection-grid>*:hover,.training-roster>*:hover,
+  .quest-fighter-cards>*:hover,.quest-area-cards>*:hover,.quest-stage-cards>*:hover{
+    transform:translateY(-3px) scale(1.01);
+  }
+  .topbar{backdrop-filter:blur(14px) saturate(1.3);-webkit-backdrop-filter:blur(14px) saturate(1.3)}
+  .section-head::after,.panel-head::after{margin-top:8px}
+}
+@media(hover:none){
+  .menu-tab:hover,.collection-grid>*:hover,.training-roster>*:hover{transform:none}
+  .summon-button:hover,.start-game-button:hover{transform:none!important}
+}
+
+/* ---------- reduced-motion ---------- */
+@media(prefers-reduced-motion:reduce){
+  body::before,body::after,.hero h1 em,.start-title span,#start-title span,
+  .summon-button::before,.start-game-button::before,
+  .earn-progress>*,.hp-track>*,.cut-meter>*,
+  .menu-tab.active,.reveal-content,.factory-game-card,.start-card,.secret-code-toast{
+    animation:none!important;
+  }
+  .menu-tab,.collection-grid>*,.training-roster>*,.summon-button,.start-game-button,
+  .top-stats .stat,.hero-tags span,.settings-button{transition:none!important}
+}
