@@ -1,0 +1,203 @@
+/* ============================================================
+   パンツ☆ガチャ！ 明るい色へ戻す＋メニュー右ずれ修正 2026-12-28 (cache renew3)
+   とうま指摘:「色が暗くなったけど前の明るい色に戻して欲しいです。
+   あと、メニューが右にずれています。直して」
+   - renew2で暗くなった配色を、前の明るいパステル（ui-delight系）に戻す。
+     凝ったUI（フローティングドック/ガラス/カード/CTA階層）は維持。
+   - メニュー右ずれの原因: design-renewal.css の入場アニメーション
+     rn-rise（transform:translateY、fill both）が、ドックの中央寄せ
+     transform:translateX(-50%) を上書きしていた。
+     → ドックは left/right 固定＋margin auto で中央に置き、
+       transform とアニメーションに依存しない形に修正。
+   参考水準(原則のみ・コピーなし): Recent/Landdding/The Internet Designs/
+   Modulify templates（明るい余白・タイポ階層・ガラス）、CTA.gallery
+   （主CTAだけ際立たせる）、Neat Icons（丸ライン原則・素材は自作SVG）、
+   Shotreel（カードのショーケース感）、Motion/motion-design skill
+   （Playful、入場減速・stagger・3層モーション）。
+   Wedoflow/Wonderlistは水準参考のみ（有料素材不使用）。
+   Blender/GSAP/Motion本体/Remotion等はCSS層で完結するため原則のみ。
+   機能/セーブ/アイテム順序には触れない。CSSレイヤーのみ。
+   ============================================================ */
+:root{
+  color-scheme:light;
+  --ui-ink:#4f365e; --ui-muted:#8d7798; --ui-faint:#a38eaa;
+  --ui-pink:#ee75ad; --ui-pink-soft:#f7a8c9; --ui-violet:#a987df;
+  --ui-sky:#7fc7e8; --ui-gold:#d2a34a; --ui-mint:#7fd8b8;
+  --ui-panel:rgba(255,253,253,.92); --ui-panel-2:rgba(255,248,252,.94);
+  --ui-line:rgba(234,217,239,.95); --ui-line-strong:rgba(237,185,214,.95);
+  --ui-glass:rgba(255,255,255,.78); --ui-glass-2:rgba(255,255,255,.92);
+  --ui-shadow:0 16px 40px rgba(114,74,132,.12),0 2px 8px rgba(114,74,132,.06);
+  --ui-shadow-lift:0 26px 56px rgba(122,74,158,.18),0 4px 12px rgba(122,74,158,.08);
+  --ui-glow-pink:0 0 0 1px rgba(238,117,173,.30),0 12px 30px rgba(238,117,173,.28);
+}
+html{overflow-x:hidden}
+body{
+  color:var(--ui-ink)!important;overflow-x:clip;
+  background:
+    radial-gradient(ellipse at 8% 0%,#ffe1ee 0,transparent 32%),
+    radial-gradient(ellipse at 92% 12%,#e9ddff 0,transparent 34%),
+    radial-gradient(ellipse at 52% 96%,#fff0d9 0,transparent 36%),
+    linear-gradient(145deg,#fff8fb 0%,#f9f4ff 48%,#fff9f3 100%)!important;
+  background-attachment:fixed;
+}
+/* ambient層: 明るい星屑・光（暗い星空にしない） */
+body::before{opacity:.5;background-image:
+  radial-gradient(2px 2px at 12% 22%,rgba(238,117,173,.55),transparent 60%),
+  radial-gradient(1.6px 1.6px at 78% 14%,rgba(169,135,223,.55),transparent 60%),
+  radial-gradient(1.8px 1.8px at 88% 46%,rgba(127,199,232,.55),transparent 60%),
+  radial-gradient(1.4px 1.4px at 26% 64%,rgba(244,201,93,.6),transparent 60%),
+  radial-gradient(1.8px 1.8px at 62% 82%,rgba(238,117,173,.45),transparent 60%),
+  radial-gradient(1.3px 1.3px at 44% 36%,rgba(169,135,223,.45),transparent 60%),
+  radial-gradient(1.6px 1.6px at 6% 86%,rgba(127,216,184,.5),transparent 60%),
+  radial-gradient(1.3px 1.3px at 94% 78%,rgba(244,201,93,.5),transparent 60%)}
+body::after{background:radial-gradient(50% 100% at 50% 100%,rgba(255,183,220,.35),transparent 70%)}
+
+/* ---------- トップバー: 明るい浮遊ガラス ---------- */
+.topbar{
+  background:linear-gradient(135deg,rgba(255,255,255,.88),rgba(255,248,252,.72))!important;
+  border:1px solid var(--ui-line)!important;box-shadow:var(--ui-shadow),inset 0 1px 0 #fff!important;
+}
+.brand{color:#68477a!important}
+.brand span:last-child{color:#dc5b9f!important}
+.top-stats .stat{background:rgba(255,255,255,.82)!important;border:1px solid var(--ui-line)!important;
+  box-shadow:0 6px 18px rgba(122,74,158,.08),inset 0 1px 0 #fff!important;color:#664b75!important}
+.top-stats .stat:hover{background:#fff!important}
+.top-stats .stat small{color:var(--ui-faint)!important}
+.bonus-button{color:#fff!important}
+.app-update,.sound-toggle,.reset-chip{
+  background:rgba(255,255,255,.82)!important;border:1px solid var(--ui-line)!important;color:#806a8b!important}
+.app-update:hover,.sound-toggle:hover{color:#714b86!important;background:#fff!important}
+
+/* ---------- ナビ: 下部フローティングドック（右ずれ修正） ----------
+   left/right固定＋margin-inline:auto で中央。transform不使用。
+   入場アニメーション（rn-rise）が位置を上書きしないよう無効化。 */
+.collection-training-nav{
+  position:fixed!important;
+  left:8px!important;right:8px!important;
+  margin-left:auto!important;margin-right:auto!important;
+  transform:none!important;animation:none!important;
+  width:auto!important;max-width:min(760px,calc(100vw - 16px))!important;
+  box-sizing:border-box!important;
+  background:linear-gradient(160deg,rgba(255,255,255,.94),rgba(255,244,250,.90))!important;
+  border:1px solid var(--ui-line-strong)!important;
+  box-shadow:0 20px 48px rgba(114,74,132,.18),inset 0 1px 0 #fff!important;
+}
+.menu-tab{color:#806a8b!important}
+.menu-tab:hover{color:#714b86!important;background:#faf1ff!important}
+.menu-tab.active{color:#fff!important;
+  background:linear-gradient(150deg,#f48bb8,#c79ae9 72%,#a9a3ef)!important;
+  border-color:rgba(255,255,255,.6)!important;
+  box-shadow:0 10px 24px rgba(188,118,182,.35),inset 0 1px 0 rgba(255,255,255,.65)!important}
+.menu-tab.active::after{background:#f48bb8;box-shadow:0 0 8px rgba(238,117,173,.7)}
+
+/* ---------- ヒーロー: 明るいパステル ---------- */
+.hero{
+  background:
+    radial-gradient(circle at 83% 40%,#ffdaed 0,transparent 26%),
+    radial-gradient(circle at 92% 80%,#e6dcff 0,transparent 30%),
+    linear-gradient(120deg,#fffefd,#fff3f8 55%,#f4edff)!important;
+  border:1px solid #fff!important;
+  box-shadow:var(--ui-shadow),inset 0 0 0 1px #ead6ed!important;
+}
+.hero::before{-webkit-text-stroke:1px rgba(220,91,159,.14)}
+.eyebrow{color:#a47bbb!important}
+.hero h1{color:#59416a!important}
+.hero h1 em{background-image:linear-gradient(100deg,#e85f9e,#a77cdb,#7796de)!important}
+.hero p{color:#83728c!important}
+.hero-tags span{border:1px solid #ead6ec!important;background:rgba(255,255,255,.65)!important;color:#775a88!important}
+.hero-tags span:hover{border-color:var(--ui-line-strong)!important}
+.orbit{border-color:rgba(234,163,255,.45)!important}
+.orbit-b{border-color:rgba(127,199,232,.45)!important}
+.hero-pickup{filter:drop-shadow(0 18px 28px rgba(177,110,165,.25))}
+.hero-caption{color:#b6a5d0!important}
+
+/* ---------- パネル/カード共通: 白ガラス ---------- */
+.summon-panel,.earn-card,.training-card,.battle-card,.settings-card,.collection-section,
+.dungeon-section,.town-section,.event-panel,.login-card,.collection-reward-card,
+.outfit-card,.factory-card,.quest-selection-panel{
+  background:linear-gradient(145deg,rgba(255,254,254,.96),rgba(255,248,252,.92) 55%,rgba(249,243,255,.94))!important;
+  border:1px solid #fff!important;
+  box-shadow:var(--ui-shadow),inset 0 0 0 1px #ead6ed!important;
+  color:var(--ui-ink)!important;
+}
+.section-head h2,.panel-head h2{color:#59416a!important}
+.rates>span,.rates span{background:rgba(255,255,255,.8);border:1px solid var(--ui-line);color:#775a88}
+.earn-label{color:var(--ui-faint)!important}
+.earn-progress,.hp-track,.cut-meter{background:#f3e7f5!important;box-shadow:inset 0 1px 3px rgba(114,74,132,.15)}
+
+/* ---------- ガチャ ---------- */
+.gate-ring{border-color:rgba(238,117,173,.55)!important;
+  box-shadow:0 0 36px rgba(238,117,173,.25),inset 0 0 28px rgba(199,154,233,.22)!important}
+.summon-button{box-shadow:0 14px 32px rgba(114,74,132,.18),inset 0 1px 0 rgba(255,255,255,.6)!important}
+.pity-box,.spark-shop,.gacha-info,.gacha-lineup{
+  border:1px solid var(--ui-line)!important;background:rgba(255,255,255,.75)!important;color:var(--ui-ink)!important}
+.hint{color:var(--ui-faint)!important}
+
+/* ---------- 図鑑/育成/クエストカード ---------- */
+.collection-grid>*{
+  border:1px solid var(--ui-line)!important;
+  background:linear-gradient(165deg,#fff,#fff8fc)!important;
+  box-shadow:0 12px 28px rgba(114,74,132,.10),inset 0 1px 0 #fff!important;color:var(--ui-ink)!important}
+.collection-grid>*:hover{border-color:var(--ui-line-strong)!important;box-shadow:var(--ui-shadow-lift)!important}
+.text-button{color:#dc5b9f!important}
+.training-roster>*,.quest-fighter-cards>*,.quest-area-cards>*,.quest-stage-cards>*{
+  border:1px solid var(--ui-line)!important;
+  background:linear-gradient(165deg,#fff,#fff8fc)!important;color:var(--ui-ink)!important}
+.training-roster>*:hover,.quest-fighter-cards>*:hover,
+.quest-area-cards>*:hover,.quest-stage-cards>*:hover{
+  border-color:var(--ui-line-strong)!important;box-shadow:0 16px 34px rgba(114,74,132,.16)!important}
+.dungeon-kicker{color:#7796de!important}
+.battle-arena{border:1px solid var(--ui-line)!important;box-shadow:var(--ui-shadow)!important}
+.battle-topbar{background:linear-gradient(180deg,rgba(255,255,255,.88),rgba(255,248,252,.55))!important;
+  border-bottom:1px solid var(--ui-line)!important;color:var(--ui-ink)!important}
+.battle-unit .unit-art{filter:drop-shadow(0 16px 24px rgba(114,74,132,.25))}
+.battle-log{background:rgba(255,255,255,.88)!important;border:1px solid var(--ui-line)!important;color:var(--ui-ink)!important}
+.versus{text-shadow:0 0 18px rgba(238,117,173,.55)}
+
+/* ---------- タウン/設定/ミニゲーム ---------- */
+.settings-button{background:rgba(255,255,255,.85)!important;border:1px solid var(--ui-line)!important;color:#664b75!important}
+.settings-button:hover{background:#fff!important;border-color:var(--ui-line-strong)!important}
+.settings-card.danger{border-color:rgba(255,150,175,.6)!important}
+.factory-hud span,.factory-game-result{background:rgba(255,255,255,.85);border:1px solid var(--ui-line);color:var(--ui-ink)}
+.sorting-belt{border:1px solid var(--ui-line)!important}
+
+/* ---------- モーダル/ガチャ演出 ---------- */
+.modal-backdrop{background:rgba(120,85,140,.38)!important}
+.reveal-content,.factory-game-card{
+  border:1px solid #fff!important;
+  background:linear-gradient(165deg,#fffefd,#fff3f8 60%,#f4edff)!important;
+  box-shadow:0 32px 80px rgba(114,74,132,.28),inset 0 0 0 1px #ead6ed!important;color:var(--ui-ink)!important}
+.reveal-card{box-shadow:0 24px 56px rgba(114,74,132,.22),0 0 0 1px rgba(237,185,214,.6)}
+.pack{filter:drop-shadow(0 24px 40px rgba(114,74,132,.28))}
+.skip-summon,.skip-reveal,.pack-close,.close{
+  background:rgba(255,255,255,.88)!important;border:1px solid var(--ui-line)!important;color:#806a8b!important}
+.skip-summon:hover,.skip-reveal:hover,.pack-close:hover,.close:hover{color:#714b86!important;background:#fff!important}
+
+/* ---------- スタート画面: 明るく ---------- */
+.start-screen{
+  background:
+    radial-gradient(800px 520px at 82% 6%,rgba(255,209,232,.8),transparent 60%),
+    radial-gradient(700px 500px at 8% 96%,rgba(214,231,255,.8),transparent 60%),
+    linear-gradient(180deg,#fff6fa,#f6f0ff)!important;
+}
+.start-card{background:linear-gradient(165deg,rgba(255,255,255,.92),rgba(255,248,252,.78))!important;
+  border:1px solid #fff!important;box-shadow:var(--ui-shadow-lift),inset 0 0 0 1px #ead6ed!important;color:var(--ui-ink)!important}
+.start-ribbon{color:var(--ui-gold)!important}
+.start-hero-pants{filter:drop-shadow(0 20px 30px rgba(238,117,173,.35))}
+.start-title,#start-title{color:#59416a!important}
+.start-stats>span{background:rgba(255,255,255,.82)!important;border-color:var(--ui-line)!important;color:#664b75!important}
+.start-footer{color:var(--ui-faint)!important}
+
+/* ---------- フォーム/細部 ---------- */
+select{background:rgba(255,255,255,.9)!important;color:#664b75!important;border:1px solid var(--ui-line)!important}
+:focus-visible{outline:3px solid rgba(169,135,223,.55)!important}
+::selection{background:#f9c6e4;color:#5b2a52}
+::-webkit-scrollbar-thumb{background:linear-gradient(#f7a8c9,#c79ae9,#a9c8ef);border:2px solid #fff6fa}
+
+/* ---------- スマホ: ドック全幅均等・横スクロールなし ---------- */
+@media(max-width:640px){
+  .collection-training-nav{
+    left:8px!important;right:8px!important;width:auto!important;
+    max-width:calc(100vw - 16px)!important;justify-content:space-between}
+  .menu-tab{min-width:0!important;flex:1 1 0!important}
+}
