@@ -1,0 +1,58 @@
+/* ULTRA UPDATE layer — principles only, self-made. Bright pastel invariant.
+   Perf budget: transform/opacity only, no new backdrop-filter, few infinite anims. */
+:root{--ultra-spring:cubic-bezier(.34,1.56,.64,1);--ultra-out:cubic-bezier(.22,1,.36,1);--ultra-pink:#ff6fb5;--ultra-violet:#8b7bff;--ultra-mint:#3fd6b5;--ultra-gold:#ffb020;--ultra-sky:#4db8ff}
+body{background:
+ radial-gradient(60rem 40rem at 110% -10%,rgba(255,214,236,.9),transparent 60%),
+ radial-gradient(50rem 36rem at -10% 20%,rgba(196,240,255,.85),transparent 60%),
+ radial-gradient(44rem 30rem at 50% 115%,rgba(255,243,196,.9),transparent 60%),
+ linear-gradient(180deg,#fff7fb,#fff0f7 45%,#f3fbff)!important}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.5;
+ background-image:radial-gradient(rgba(255,111,181,.16) 1.5px,transparent 1.6px),radial-gradient(rgba(77,184,255,.14) 1.5px,transparent 1.6px);
+ background-size:34px 34px,52px 52px;background-position:0 0,17px 26px}
+.app-shell{position:relative;z-index:1}
+/* Liquid-glass edge (no blur) */
+.topbar,.collection-training-nav{box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,111,181,.18),0 10px 30px rgba(255,111,181,.16)!important}
+.brand{background:linear-gradient(100deg,#ff4f9a,#8b7bff 45%,#ff8a3d 75%,#ff4f9a);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;animation:ultra-shine 7s linear infinite}
+@keyframes ultra-shine{to{background-position:200% 0}}
+/* Rounded-stroke icon language (ICOMO/Hugeicons principle) */
+.menu-icon svg{stroke-linecap:round;stroke-linejoin:round;stroke-width:2.1}
+.menu-tab{transition:transform .35s var(--ultra-spring),background .25s}
+.menu-tab:active{transform:scale(.92)}
+.menu-tab.active .menu-icon{animation:ultra-pop .55s var(--ultra-spring)}
+@keyframes ultra-pop{0%{transform:scale(.6) rotate(-10deg)}60%{transform:scale(1.25) rotate(6deg)}100%{transform:scale(1)}}
+/* Buttons: spring press + gloss sweep on primary */
+button{transition:transform .3s var(--ultra-spring)}
+button:active{transform:scale(.96)}
+#pull-one,#pull-ten,.dungeon-start,#level-up-button{position:relative;overflow:hidden}
+#pull-one::after,#pull-ten::after,.dungeon-start::after{content:"";position:absolute;inset:-40% auto -40% -30%;width:45%;transform:skewX(-22deg) translateX(-220%);background:linear-gradient(90deg,transparent,rgba(255,255,255,.75),transparent);animation:ultra-gloss 3.6s var(--ultra-out) infinite;pointer-events:none}
+@keyframes ultra-gloss{0%,55%{transform:skewX(-22deg) translateX(-220%)}85%,100%{transform:skewX(-22deg) translateX(520%)}}
+/* Spotlight + tilt cards (pointer vars set by ui-ultra.js) */
+.hero,.earn-card,.quest-area-cards>* ,.dungeon-area-cards>*{position:relative}
+.ultra-spot::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .3s;
+ background:radial-gradient(220px circle at var(--ux,50%) var(--uy,50%),rgba(255,255,255,.65),rgba(255,183,220,.25) 45%,transparent 70%)}
+.ultra-spot:hover::before{opacity:1}
+.hero-pickup{transform:perspective(900px) rotateX(var(--urx,0deg)) rotateY(var(--ury,0deg));transition:transform .5s var(--ultra-out);will-change:transform}
+/* Reveal on scroll (Jitter/Motion principle) */
+.ultra-reveal{opacity:0;transform:translateY(22px) scale(.985)}
+.ultra-reveal.ultra-in{opacity:1;transform:none;transition:opacity .7s var(--ultra-out),transform .7s var(--ultra-spring)}
+/* NumberFlow pop */
+.ultra-num-pop{display:inline-block;animation:ultra-numpop .5s var(--ultra-spring)}
+@keyframes ultra-numpop{0%{transform:translateY(6px) scale(.85);color:var(--ultra-pink)}100%{transform:none}}
+/* Marquee ribbon */
+.ultra-ribbon{overflow:hidden;white-space:nowrap;margin:10px auto 2px;max-width:1100px;border-radius:999px;background:linear-gradient(90deg,#ffe3f1,#e6e2ff,#d9f7ee,#fff3cf);border:2px solid #fff;box-shadow:0 6px 18px rgba(255,111,181,.18);font-weight:900;color:#c93a7e;padding:7px 0}
+.ultra-ribbon-track{display:inline-block;animation:ultra-marquee 26s linear infinite}
+@keyframes ultra-marquee{to{transform:translateX(-50%)}}
+/* Bento-ish earn grid emphasis + hover reveal */
+.earn-card{transition:transform .45s var(--ultra-spring)}
+.earn-card:hover{transform:translateY(-4px) rotate(-.4deg)}
+/* Focus states (component.gallery principle) */
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid rgba(139,123,255,.65);outline-offset:2px;border-radius:12px}
+/* Progress candy stripes, static pattern (no paint loop) */
+progress{accent-color:var(--ultra-pink)}
+/* Drag affordance */
+[draggable="true"]{cursor:grab}[draggable="true"]:active{cursor:grabbing}
+/* Effects toggle */
+.ultra-fx-toggle{position:fixed;left:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;border:2px solid #fff;border-radius:999px;padding:8px 13px;font-weight:900;font-family:inherit;color:#8a4bff;background:linear-gradient(135deg,#fff,#ffe9f5);box-shadow:0 8px 22px rgba(139,123,255,.28)}
+body.ultra-lite *,body.ultra-lite *::before,body.ultra-lite *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+@media (prefers-reduced-motion:reduce){.ultra-ribbon-track,#pull-one::after,#pull-ten::after,.brand{animation:none!important}.ultra-reveal{opacity:1;transform:none}}
+@media (max-width:480px){.ultra-ribbon{margin-inline:10px;font-size:13px}.ultra-fx-toggle{bottom:calc(76px + env(safe-area-inset-bottom));padding:7px 11px;font-size:13px}}
