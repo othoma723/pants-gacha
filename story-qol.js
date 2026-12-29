@@ -79,3 +79,15 @@ function mount(){
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
 window.PANTS_STORY_QOL={render:renderStory,chapters:CHAPTERS,bulkLevel,autoTeam,lockFavorites};
 })();
+
+/* NumberFlow原則: コイン数の変化をポップ表示 / dnd kit原則: チーム枠ドラッグ並び替え */
+(function(){
+ const coins=document.getElementById('coins');
+ if(coins&&window.MutationObserver){let last=coins.textContent;new MutationObserver(()=>{if(coins.textContent!==last){last=coins.textContent;coins.classList.remove('sq-coin-pop');void coins.offsetWidth;coins.classList.add('sq-coin-pop');setTimeout(()=>coins.classList.remove('sq-coin-pop'),320)}}).observe(coins,{childList:true,characterData:true,subtree:true})}
+ document.addEventListener('dragstart',e=>{const s=e.target.closest?.('.team-slot.filled');if(s){s.classList.add('sq-dragging');e.dataTransfer.setData('text/plain',s.dataset.teamRemove||'')}});
+ document.addEventListener('dragend',e=>e.target.closest?.('.team-slot')?.classList.remove('sq-dragging'));
+ document.addEventListener('dragover',e=>{if(e.target.closest?.('.team-slot.filled'))e.preventDefault()});
+ document.addEventListener('drop',e=>{const target=e.target.closest?.('.team-slot.filled');if(!target)return;e.preventDefault();const from=e.dataTransfer.getData('text/plain'),to=target.dataset.teamRemove;if(!from||from===to||!Array.isArray(state.questTeam))return;const a=state.questTeam.map(String),i=a.indexOf(from),j=a.indexOf(to);if(i<0||j<0)return;a.splice(j,0,a.splice(i,1)[0]);state.questTeam=a;save();renderDungeonFighters();if(typeof showStackedToast==='function')showStackedToast('<span>🔀</span><b>チームの並びを変えたよ</b>')});
+ const obs=new MutationObserver(()=>document.querySelectorAll('.team-slot.filled').forEach(s=>s.draggable=true));
+ obs.observe(document.body,{childList:true,subtree:true});
+})();
