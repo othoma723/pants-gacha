@@ -40,23 +40,28 @@ function lockFavorites(){
 function unlockAll(){state.qolLocked={};save();toast('ロックを全部解除したよ')}
 function chapterUnlocked(i){return i===0||st().cleared[i-1]||((state.dungeonProgress||{})[CHAPTERS[i-1][2]]?.cleared>=3)}
 function renderStory(){
- const root=document.getElementById('story-qol-panel');if(!root)return;const s=st();
+ const root=document.getElementById('story-panel');if(root){const s=st();
  root.innerHTML=`<h3>📖 ストーリーモード</h3><p>パンツ王国の物語を章ごとに進めよう。読んで、バトルして、初回クリアでコインGET！</p>
  <div class="sq-grid">${CHAPTERS.map((c,i)=>`<article class="sq-card ${chapterUnlocked(i)?'':'locked'}"><small>${s.cleared[i]?'🏆 クリア済み':chapterUnlocked(i)?'▶ 挑戦できる':'🔒 前の章をクリア'}</small><b>${c[0]}</b><div class="sq-row"><button class="sq-btn sub" data-story-read="${i}" ${chapterUnlocked(i)?'':'disabled'}>読む</button><button class="sq-btn" data-story-battle="${i}" ${chapterUnlocked(i)?'':'disabled'}>バトル</button></div></article>`).join('')}</div>
- <div class="sq-reader" id="story-reader">章を選んで「読む」を押してね。</div>
- <h3 style="margin-top:20px">🛠️ QoLセット</h3><p>一括育成・自動編成・お気に入り一括ロックで、冒険をもっと快適に。</p>
- <div class="sq-row">
- <button class="sq-btn" id="qol-bulk-team">チーム一括育成</button>
- <button class="sq-btn" id="qol-bulk-all">全員一括育成</button>
- <button class="sq-btn sub" id="qol-auto-team">最強5枚で自動編成</button>
- <button class="sq-btn sub" id="qol-lock-fav">お気に入り一括ロック🔒</button>
- <button class="sq-btn sub" id="qol-unlock">ロック全解除</button></div>`;
+ <div class="sq-reader" id="story-reader">章を選んで「読む」を押してね。</div>`;
  root.querySelectorAll('[data-story-read]').forEach(b=>b.onclick=()=>{const i=+b.dataset.storyRead;s.read[i]=true;save();document.getElementById('story-reader').textContent=CHAPTERS[i][0]+'\n\n'+CHAPTERS[i][1]+'\n\n準備ができたら「バトル」へ！';playSfx&&playSfx('flip')});
  root.querySelectorAll('[data-story-battle]').forEach(b=>b.onclick=()=>{const i=+b.dataset.storyBattle;s.pending=i;save();
    const area=document.getElementById('dungeon-area'),floor=document.getElementById('dungeon-floor');
    if(area)area.value=CHAPTERS[i][2];if(floor)floor.value=String(Math.min(3,(((state.dungeonProgress||{})[CHAPTERS[i][2]]?.cleared)||0)+1));
    document.getElementById('dungeon-mode')?.scrollIntoView({behavior:'smooth'});
    if(typeof startQuestBattle==='function')startQuestBattle();});
+ }
+ renderQol();
+}
+function renderQol(){
+ const root=document.getElementById('qol-panel');if(!root)return;
+ root.innerHTML=`<h3>🛠️ QoLセット</h3><p>一括育成・自動編成・お気に入り一括ロックで、育成をもっと快適に。</p>
+ <div class="sq-row">
+ <button class="sq-btn" id="qol-bulk-team">チーム一括育成</button>
+ <button class="sq-btn" id="qol-bulk-all">全員一括育成</button>
+ <button class="sq-btn sub" id="qol-auto-team">最強5枚で自動編成</button>
+ <button class="sq-btn sub" id="qol-lock-fav">お気に入り一括ロック🔒</button>
+ <button class="sq-btn sub" id="qol-unlock">ロック全解除</button></div>`;
  document.getElementById('qol-bulk-team').onclick=()=>bulkLevel('team');
  document.getElementById('qol-bulk-all').onclick=()=>bulkLevel('all');
  document.getElementById('qol-auto-team').onclick=autoTeam;
@@ -71,10 +76,15 @@ if(typeof finishQuestBattle==='function'&&!finishQuestBattle.__storyWrapped){
  wrapped.__storyWrapped=true;window.finishQuestBattle=wrapped;
 }
 function mount(){
- if(document.getElementById('story-qol-panel'))return;
- const dungeon=document.getElementById('dungeon-mode');if(!dungeon)return;
- const sec=document.createElement('section');sec.id='story-qol-panel';sec.className='story-qol';
- dungeon.prepend(sec);renderStory();
+ if(!document.getElementById('story-panel')){
+  const battle=document.querySelector('.battle-card');
+  if(battle){const sec=document.createElement('section');sec.id='story-panel';sec.className='story-qol';battle.prepend(sec)}
+ }
+ if(!document.getElementById('qol-panel')){
+  const training=document.querySelector('.training-card');
+  if(training){const sec=document.createElement('section');sec.id='qol-panel';sec.className='story-qol';training.append(sec)}
+ }
+ renderStory();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
 window.PANTS_STORY_QOL={render:renderStory,chapters:CHAPTERS,bulkLevel,autoTeam,lockFavorites};
