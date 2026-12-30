@@ -57,10 +57,14 @@ body.ultra-lite *,body.ultra-lite *::before,body.ultra-lite *::after{animation-d
 @media (prefers-reduced-motion:reduce){.ultra-ribbon-track,#pull-one::after,#pull-ten::after,.brand{animation:none!important}.ultra-reveal{opacity:1;transform:none}}
 @media (max-width:480px){.ultra-ribbon{margin-inline:10px;font-size:13px}.ultra-fx-toggle{bottom:calc(76px + env(safe-area-inset-bottom));padding:7px 11px;font-size:13px}}
 
-/* 覚醒かけら表示 (2026-12-30 ultra3) */
+/* 覚醒かけら表示 (2026-12-30 ultra4: 50個×3回・各+5%) */
 .awaken-shard-line{margin:10px 0 2px;padding:10px 12px;border-radius:16px;background:linear-gradient(135deg,#fff8e6,#ffeef7);border:2px solid #fff;box-shadow:0 6px 16px rgba(255,176,32,.20);font-weight:900;color:#9a5b00;line-height:1.55}
 .awaken-shard-line .awaken-shard-main{font-size:15px}
 .awaken-shard-line .awaken-shard-sub{display:block;font-size:12.5px;color:#b07a2a;font-weight:800}
 .awaken-shard-line.ready{background:linear-gradient(135deg,#fff3c4,#ffd9ec);color:#a13d78}
 .awaken-shard-line.done{background:linear-gradient(135deg,#e7fff4,#e2f2ff);color:#177a5b}
 #awaken-button:disabled{opacity:.55}
+
+/* 覚醒MAX金枠 (2026-12-30 ultra4) — 既存 fully-awakened-card に上乗せ */
+#collection-grid .item-card.awaken-max-gold{border:3px solid #f5b921!important;box-shadow:0 0 0 3px #ffe28a,0 0 26px rgba(246,194,68,.75),0 8px 20px rgba(195,110,170,.25)!important;background:linear-gradient(150deg,#fffdf2,#fff3c4 55%,#fff5fb)!important}
+#collection-grid .item-card.awaken-max-gold:hover{border-color:#e79a00!important}

@@ -44,56 +44,73 @@ ready(function(){
  ["coins","owned-count","login-streak"].forEach(function(id){var el=document.getElementById(id);if(!el||!("MutationObserver" in window))return;
   new MutationObserver(function(){el.classList.remove("ultra-num-pop");void el.offsetWidth;el.classList.add("ultra-num-pop")}).observe(el,{childList:true,characterData:true,subtree:true})});
 
- /* 覚醒かけら表示＋覚醒 (2026-12-30 ultra3)
-    既存仕様: 被りで専用かけら+10 (state.shards[id])、きらめき欠片は交換所用。
-    覚醒の必要数は未定義だったため専用かけら30個（被り3回分）とし、覚醒でステータス+15%。 */
- var AWAKEN_COST=30, AWAKEN_MUL=1.15;
+ /* 覚醒 (2026-12-30 ultra4, とうま指示)
+    専用かけら50個/回、最大3回、各回ステータス+5%（累計+15%）、3回完了でコレクション枠金色。
+    旧ultra3（30個・1回・+15%）で覚醒済み(true)のセーブは、+15%を維持して3回完了として移行。 */
+ var AWAKEN_COST=50, AWAKEN_MAX=3, AWAKEN_STEP=0.05;
  function awakenState(){try{return (typeof state!=="undefined")?state:null}catch(e){return null}}
  function awakenSelectedId(){var s=document.getElementById("fighter-select");var st=awakenState();return (s&&s.value)||(st&&st.questFighter)||null}
  function awakenShards(id){var st=awakenState();return Math.max(0,Number(st&&st.shards&&st.shards[id])||0)}
  function awakenSpark(){var st=awakenState();return Math.max(0,Number(st&&st.sparkShards)||0)}
- function awakenIsDone(id){var st=awakenState();return !!(st&&st.awakened&&st.awakened[String(id)])}
+ function awakenLevel(id){var st=awakenState();var v=st&&st.awakened?st.awakened[String(id)]:0;if(v===true)return AWAKEN_MAX;var n=Math.floor(Number(v)||0);return Math.max(0,Math.min(AWAKEN_MAX,n))}
+ function awakenGold(){
+  document.querySelectorAll("#collection-grid .item-card").forEach(function(card){
+   var max=awakenLevel(card.dataset.itemId)>=AWAKEN_MAX;
+   card.classList.toggle("fully-awakened-card",max);
+   card.classList.toggle("awaken-max-gold",max);
+   var badge=card.querySelector(".collection-awakening");
+   if(max&&!badge){badge=document.createElement("span");badge.className="collection-awakening";badge.textContent="👑 覚醒MAX";card.appendChild(badge)}
+   if(!max&&badge)badge.remove();
+  });
+ }
  function awakenSync(){
+  awakenGold();
   var btn=document.getElementById("awaken-button");if(!btn)return;
   var actions=btn.closest?btn.closest(".training-actions"):null;
   var line=document.getElementById("awaken-shard-line");
   if(!line&&actions){line=document.createElement("div");line.id="awaken-shard-line";line.className="awaken-shard-line";actions.after(line)}
   var id=awakenSelectedId();
-  if(!id){btn.disabled=true;btn.textContent="✨ 覚醒";if(line){line.className="awaken-shard-line";line.innerHTML='<span class="awaken-shard-main">🧩 専用かけら 所持 0 / 覚醒に必要 '+AWAKEN_COST+'</span><span class="awaken-shard-sub">✨ きらめき欠片 所持 '+awakenSpark()+'（交換所用）</span>'}return}
-  var have=awakenShards(id),done=awakenIsDone(id),ready=!done&&have>=AWAKEN_COST;
+  if(!id){btn.disabled=true;btn.textContent="✨ 覚醒";if(line){line.className="awaken-shard-line";line.innerHTML='<span class="awaken-shard-main">🧩 専用かけら 所持 0 / 覚醒に必要 '+AWAKEN_COST+' ・ 覚醒 0 / '+AWAKEN_MAX+' 回</span><span class="awaken-shard-sub">1回ごとにステータス+5%（最大+15%）・ ✨ きらめき欠片 所持 '+awakenSpark()+'（交換所用）</span>'}return}
+  var have=awakenShards(id),lv=awakenLevel(id),max=lv>=AWAKEN_MAX,ready=!max&&have>=AWAKEN_COST;
   btn.disabled=!ready;
-  btn.textContent=done?"✨ 覚醒済み":"✨ 覚醒（🧩 "+have+" / "+AWAKEN_COST+"）";
+  btn.textContent=max?"👑 覚醒MAX（"+AWAKEN_MAX+" / "+AWAKEN_MAX+"）":"✨ 覚醒 "+lv+" → "+(lv+1)+"（🧩 "+have+" / "+AWAKEN_COST+"）";
   if(line){
-   line.className="awaken-shard-line"+(done?" done":ready?" ready":"");
-   line.innerHTML='<span class="awaken-shard-main">🧩 専用かけら 所持 '+have+' / 覚醒に必要 '+AWAKEN_COST+(done?" ・ 覚醒済み（ステータス+15%）":ready?" ・ 覚醒できるよ！":"（あと "+(AWAKEN_COST-have)+" 個）")+'</span>'
-    +'<span class="awaken-shard-sub">被り1回で専用かけら+10 ・ ✨ きらめき欠片 所持 '+awakenSpark()+'（交換所用）</span>';
+   line.className="awaken-shard-line"+(max?" done":ready?" ready":"");
+   line.innerHTML='<span class="awaken-shard-main">🧩 専用かけら 所持 '+have+' / 覚醒に必要 '+AWAKEN_COST+' ・ 覚醒 '+lv+' / '+AWAKEN_MAX+' 回（ステータス+'+(lv*5)+'%）'
+    +(max?" ・ 👑 覚醒MAX！コレクションの枠が金色だよ":ready?" ・ 覚醒できるよ！（+5%）":"（あと "+(AWAKEN_COST-have)+" 個）")+'</span>'
+    +'<span class="awaken-shard-sub">1回50個・最大3回・1回ごとにステータス+5%（最大+15%）・被り1回で専用かけら+10 ・ ✨ きらめき欠片 所持 '+awakenSpark()+'（交換所用）</span>';
   }
  }
  try{
   if(typeof pantsStats==="function"){
    var awakenOrigStats=pantsStats;
-   pantsStats=function(item){var s=awakenOrigStats(item);if(item&&awakenIsDone(item.id))return{hp:s.hp*AWAKEN_MUL,atk:s.atk*AWAKEN_MUL,def:s.def*AWAKEN_MUL};return s};
+   pantsStats=function(item){var s=awakenOrigStats(item);var lv=item?awakenLevel(item.id):0;if(lv>0){var m=1+AWAKEN_STEP*lv;return{hp:s.hp*m,atk:s.atk*m,def:s.def*m}}return s};
   }
   if(typeof renderFighterProfile==="function"){
    var awakenOrigProfile=renderFighterProfile;
    renderFighterProfile=function(){awakenOrigProfile();awakenSync()};
+  }
+  if(typeof renderGrid==="function"){
+   var awakenOrigGrid=renderGrid;
+   renderGrid=function(){awakenOrigGrid();awakenGold()};
   }
  }catch(e){}
  var awakenBtn=document.getElementById("awaken-button");
  if(awakenBtn&&!awakenBtn.dataset.awakenBound){
   awakenBtn.dataset.awakenBound="1";
   awakenBtn.addEventListener("click",function(){
-   var st=awakenState(),id=awakenSelectedId();if(!st||!id||awakenIsDone(id))return;
+   var st=awakenState(),id=awakenSelectedId();if(!st||!id)return;
+   var lv=awakenLevel(id);if(lv>=AWAKEN_MAX)return;
    if(awakenShards(id)<AWAKEN_COST){awakenSync();return}
    st.shards=st.shards||{};st.shards[id]=awakenShards(id)-AWAKEN_COST;
-   st.awakened=st.awakened||{};st.awakened[String(id)]=true;
+   st.awakened=st.awakened||{};st.awakened[String(id)]=lv+1;
    try{if(typeof save==="function")save()}catch(e){}
    try{if(typeof playSfx==="function")playSfx("jackpot")}catch(e){}
    try{if(typeof render==="function")render()}catch(e){}
    try{if(typeof renderFighterProfile==="function")renderFighterProfile()}catch(e){}
    try{if(typeof renderDungeonFighters==="function")renderDungeonFighters()}catch(e){}
    awakenSync();
-   try{if(typeof showStackedToast==="function")showStackedToast('<span>✨</span><b>覚醒したよ！</b><strong>ステータス+15% ・ 専用かけら残り '+awakenShards(id)+'</strong><i>🧩</i>')}catch(e){}
+   try{if(typeof showStackedToast==="function")showStackedToast('<span>✨</span><b>覚醒 '+(lv+1)+' / '+AWAKEN_MAX+'！</b><strong>ステータス+'+((lv+1)*5)+'% ・ 専用かけら残り '+awakenShards(id)+(lv+1>=AWAKEN_MAX?' ・ 👑 枠が金色になったよ':'')+'</strong><i>🧩</i>')}catch(e){}
   });
  }
  var awakenSelect=document.getElementById("fighter-select");
