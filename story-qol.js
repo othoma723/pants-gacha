@@ -49,7 +49,8 @@ function renderStory(){
    const area=document.getElementById('dungeon-area'),floor=document.getElementById('dungeon-floor');
    if(area)area.value=CHAPTERS[i][2];if(floor)floor.value=String(Math.min(3,(((state.dungeonProgress||{})[CHAPTERS[i][2]]?.cleared)||0)+1));
    document.getElementById('dungeon-mode')?.scrollIntoView({behavior:'smooth'});
-   if(typeof startQuestBattle==='function')startQuestBattle();});
+   if(typeof startQuestBattle==='function')startQuestBattle();
+   try{if(typeof battle==='undefined'||!battle){s.pending=null;save();}}catch(e){s.pending=null;save();}});
  }
  renderQol();
 }
@@ -70,7 +71,7 @@ function renderQol(){
 }
 const origFinish=window.finishQuestBattle;
 if(typeof finishQuestBattle==='function'&&!finishQuestBattle.__storyWrapped){
- const wrapped=function(won){const s=st(),pending=s.pending;const r=finishQuestBattle.apply(this,arguments);
+ const wrapped=function(won){const s=st(),pending=s.pending;const r=origFinish.apply(this,arguments);
   if(won&&pending!=null&&!s.cleared[pending]){s.cleared[pending]=true;const reward=200+pending*100;state.coins=(state.coins||0)+reward;toast(`ストーリー初回クリア！ 🪙+${reward}`)}
   if(pending!=null)s.pending=null;save();renderStory();return r};
  wrapped.__storyWrapped=true;window.finishQuestBattle=wrapped;
