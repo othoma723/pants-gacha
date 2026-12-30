@@ -183,3 +183,11 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,la
 
 /* appstore1: 見た目だけの旧ボタン・空セレクトを隠す */
 .legacy-skill-trigger,.legacy-guard-trigger,#dungeon-fighter-select,label[for="dungeon-fighter-select"]{display:none!important}
+
+/* nozoom1: 画面拡大禁止（とうま指示 2026-12-30）。
+   pan-x pan-y = touch-action:manipulation（ダブルタップズーム無効）から
+   pinch-zoom を除いた指定。縦横スクロールはそのまま、ブラウザの
+   ピンチズームだけ無効。タウンのピンチ回転/ズームやドラッグは
+   要素側 touch-action:none / pointer events のため影響なし
+   （touch-action は祖先と交差し none が優先される）。 */
+html,body{touch-action:pan-x pan-y}

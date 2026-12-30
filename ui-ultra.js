@@ -417,4 +417,11 @@ try{
 function init(){mountGuide();enhanceCollection();liveToasts();syncAriaCurrent();}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){setTimeout(init,400)});
 else setTimeout(init,400);
+
+/* nozoom1: iOS Safari は viewport の user-scalable=no だけでは
+   ピンチズームを止めきれないため gesture 系を止める。
+   pointer events は止まらないのでタウンのピンチ回転/ズームは有効なまま。 */
+["gesturestart","gesturechange","gestureend"].forEach(function(type){
+  document.addEventListener(type,function(ev){ev.preventDefault();},{passive:false});
+});
 })();
