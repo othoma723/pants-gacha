@@ -9,7 +9,7 @@ ready(function(){
  var shell=document.querySelector(".app-shell"),nav=document.querySelector(".collection-training-nav");
  if(shell&&nav&&!document.querySelector(".ultra-ribbon")){
   var r=document.createElement("div");r.className="ultra-ribbon";r.setAttribute("aria-hidden","true");
-  var t="✦ ULTRA UPDATE ✦ 明るく・ゴツく・ワクワク ✦ ストーリーはダンジョン ✦ QoLは育成 ✦ 恒常195点＋イベント6点 ";
+  var t="✦ ULTRA UPDATE ✦ 明るく・ゴツく・ワクワク ✦ QoLは育成 ✦ 恒常195点＋イベント6点 ";
   r.innerHTML='<span class="ultra-ribbon-track">'+t+t+"</span>";nav.after(r);
  }
  /* FX toggle (state component principle) */
@@ -389,24 +389,6 @@ document.addEventListener("click",function(ev){
     qolBypass=true;
     try{btn.click();}finally{setTimeout(function(){qolBypass=false},0);}
   }
-},true);
-/* ストーリー: チーム未編成なら開始せず案内、本文へスクロール */
-document.addEventListener("click",function(ev){
-  var battle=ev.target.closest&&ev.target.closest("[data-story-battle]");
-  if(battle){
-    var hasTeam=false;
-    try{hasTeam=!!(state.questTeam&&state.questTeam.filter(function(id){return state.owned[id]}).length)}catch(e){}
-    if(!hasTeam){
-      ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
-      showError("⚔️ まずはチームを編成してね。ガチャで集めて、育成・ダンジョン画面でメンバーを選ぼう。");
-      return;
-    }
-  }
-  var read=ev.target.closest&&ev.target.closest("[data-story-read]");
-  if(read)setTimeout(function(){
-    var reader=document.getElementById("story-reader");
-    if(reader){reader.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"center"}); reader.tabIndex=-1; reader.focus({preventScroll:true});}
-  },80);
 },true);
 /* リセット範囲を説明どおりに: タウンも消し、音設定は保持、初期コイン統一 */
 try{
