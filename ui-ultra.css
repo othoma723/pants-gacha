@@ -91,3 +91,41 @@ body.ultra-paused *,body.ultra-paused *::before,body.ultra-paused *::after{anima
  .item-card:not(.locked):hover,.earn-card:hover{transform:none!important;filter:none!important}
 }
 .collection-grid>*,.training-roster>*,.quest-fighter-cards>*{content-visibility:auto;contain-intrinsic-size:auto 190px}
+
+/* 覚醒MAX金枠・高級化 ultra6 (2026-12-30 とうま指示「もう少し高級感のある金枠に」)
+   方針: 静的グラデーションだけで金属の深み・光沢・ベベルを表現。常時アニメは増やさず
+   既存の max-awaken-glow（無限アニメ）も止める＝ラグ対策。明るい地色は維持。 */
+#collection-grid .item-card.awaken-max-gold{
+ border:3px solid transparent!important;
+ background:
+  linear-gradient(160deg,#fffef8 0%,#fff8e2 42%,#fff3d6 68%,#fff7fb 100%) padding-box,
+  linear-gradient(145deg,#8a5a12 0%,#c99327 14%,#f7dc8a 30%,#fff6c9 42%,#d9a83c 55%,#8a5a12 72%,#e9c766 88%,#a8741a 100%) border-box!important;
+ box-shadow:
+  inset 0 1px 0 rgba(255,255,255,.95),
+  inset 0 0 0 1px rgba(255,240,190,.85),
+  inset 0 -14px 24px rgba(217,168,60,.14),
+  0 0 0 1px rgba(122,78,10,.35),
+  0 10px 24px rgba(146,96,16,.28),
+  0 2px 6px rgba(146,96,16,.22)!important;
+ animation:none!important}
+#collection-grid .item-card.awaken-max-gold::before{
+ content:"";position:absolute;z-index:1;inset:0 0 auto;height:5px;pointer-events:none;
+ background:linear-gradient(90deg,#8a5a12,#e9c766 22%,#fff6c9 50%,#d9a83c 78%,#8a5a12)!important;
+ animation:none!important}
+#collection-grid .item-card.awaken-max-gold .item-art{
+ background:radial-gradient(120% 90% at 50% 18%,#fffdf4 0%,#ffedb8 46%,#f7dc8a 72%,#efd9f7 100%)!important;
+ box-shadow:inset 0 -10px 18px rgba(217,168,60,.22),inset 0 1px 0 rgba(255,255,255,.9)}
+#collection-grid .item-card.awaken-max-gold .collection-awakening{
+ background:linear-gradient(100deg,#7c4f0e 0%,#b57f1e 26%,#f2d477 50%,#c99327 74%,#7c4f0e 100%)!important;
+ border:1px solid #fff3c4!important;color:#fffbe9!important;letter-spacing:.14em;
+ text-shadow:0 1px 2px rgba(90,58,6,.65);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.75),0 3px 10px rgba(146,96,16,.4)!important;
+ backdrop-filter:none!important}
+#collection-grid .item-card.awaken-max-gold:hover{
+ box-shadow:
+  inset 0 1px 0 rgba(255,255,255,.95),
+  inset 0 0 0 1px rgba(255,240,190,.9),
+  inset 0 -14px 24px rgba(217,168,60,.16),
+  0 0 0 1px rgba(122,78,10,.4),
+  0 14px 30px rgba(146,96,16,.34),
+  0 3px 8px rgba(146,96,16,.24)!important}
