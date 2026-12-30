@@ -44,6 +44,9 @@ ready(function(){
  ["coins","owned-count","login-streak"].forEach(function(id){var el=document.getElementById(id);if(!el||!("MutationObserver" in window))return;
   new MutationObserver(function(){el.classList.remove("ultra-num-pop");void el.offsetWidth;el.classList.add("ultra-num-pop")}).observe(el,{childList:true,characterData:true,subtree:true})});
 
+ /* ラグ修正 ultra5: 非表示タブでは全アニメ停止、リボンは画面外で停止 */
+ document.addEventListener("visibilitychange",function(){document.body.classList.toggle("ultra-paused",document.hidden)});
+ if("IntersectionObserver" in window){var ribbonEl=document.querySelector(".ultra-ribbon");if(ribbonEl){new IntersectionObserver(function(es){es.forEach(function(e){document.body.classList.toggle("ultra-offscreen",!e.isIntersecting)})}).observe(ribbonEl)}}
  /* 覚醒 (2026-12-30 ultra4, とうま指示)
     専用かけら50個/回、最大3回、各回ステータス+5%（累計+15%）、3回完了でコレクション枠金色。
     旧ultra3（30個・1回・+15%）で覚醒済み(true)のセーブは、+15%を維持して3回完了として移行。 */
@@ -53,8 +56,12 @@ ready(function(){
  function awakenShards(id){var st=awakenState();return Math.max(0,Number(st&&st.shards&&st.shards[id])||0)}
  function awakenSpark(){var st=awakenState();return Math.max(0,Number(st&&st.sparkShards)||0)}
  function awakenLevel(id){var st=awakenState();var v=st&&st.awakened?st.awakened[String(id)]:0;if(v===true)return AWAKEN_MAX;var n=Math.floor(Number(v)||0);return Math.max(0,Math.min(AWAKEN_MAX,n))}
+ var awakenGoldSig="";
  function awakenGold(){
-  document.querySelectorAll("#collection-grid .item-card").forEach(function(card){
+  var cards=document.querySelectorAll("#collection-grid .item-card");
+  var st=awakenState();var sig=cards.length+"|"+JSON.stringify(st&&st.awakened||{});
+  if(sig===awakenGoldSig)return;awakenGoldSig=sig;
+  cards.forEach(function(card){
    var max=awakenLevel(card.dataset.itemId)>=AWAKEN_MAX;
    card.classList.toggle("fully-awakened-card",max);
    card.classList.toggle("awaken-max-gold",max);

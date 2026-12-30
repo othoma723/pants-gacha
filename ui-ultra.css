@@ -68,3 +68,26 @@ body.ultra-lite *,body.ultra-lite *::before,body.ultra-lite *::after{animation-d
 /* 覚醒MAX金枠 (2026-12-30 ultra4) — 既存 fully-awakened-card に上乗せ */
 #collection-grid .item-card.awaken-max-gold{border:3px solid #f5b921!important;box-shadow:0 0 0 3px #ffe28a,0 0 26px rgba(246,194,68,.75),0 8px 20px rgba(195,110,170,.25)!important;background:linear-gradient(150deg,#fffdf2,#fff3c4 55%,#fff5fb)!important}
 #collection-grid .item-card.awaken-max-gold:hover{border-color:#e79a00!important}
+
+/* ラグ修正 ultra5 (2026-12-30 とうま指示「全体的にとてもラグい」)
+   計測: 全CSS backdrop-filter約59・infinite約133・box-shadow約514・filter約248。
+   主因は見た目でなく常時描画: (1)全画面固定背景2層(body::before星屑/body::after aurora)が
+   transform+scale+opacityで毎フレーム巨大レイヤーを合成 (2)画面遷移アニメが
+   コレクション等の巨大セクション全体をscale/translate (3)リボン/光沢/ブランドshineの常時アニメ。
+   方針: 色・配置・明るさは不変、常時アニメだけ静止/間引き/画面外停止。 */
+body::before,body::after{animation:none!important;will-change:auto!important;transform:none!important}
+body::before{opacity:.65}
+body::after{opacity:.9}
+main{perspective:none!important}
+[data-view-part]:not(.mode-hidden){animation:ultra5-screen-in .38s var(--ultra-out) backwards!important}
+@keyframes ultra5-screen-in{from{opacity:0}to{opacity:1}}
+[data-view-part]:not(.mode-hidden)>*{animation:none!important}
+.brand{animation-duration:14s!important}
+#pull-one::after,#pull-ten::after,.dungeon-start::after{animation-duration:7s!important}
+.hero-pickup{will-change:auto!important}
+body.ultra-paused *,body.ultra-paused *::before,body.ultra-paused *::after{animation-play-state:paused!important}
+.ultra-offscreen .ultra-ribbon-track{animation-play-state:paused!important}
+@media (hover:none){
+ .item-card:not(.locked):hover,.earn-card:hover{transform:none!important;filter:none!important}
+}
+.collection-grid>*,.training-roster>*,.quest-fighter-cards>*{content-visibility:auto;contain-intrinsic-size:auto 190px}
