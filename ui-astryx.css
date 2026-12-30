@@ -1,0 +1,139 @@
+/* ui-astryx.css — Astryx原則レイヤー (astryx1, 2026-12-30)
+   meta/astryx 本体は React 19+ / StyleX 前提で、プレーンHTML/CSS/JS・
+   ビルドなしの本作には非互換（React書き直し必須・重い・壊す危険）のため
+   本体は導入しない。代わりに原則だけを自作CSSで再現する:
+   (1)デザイントークン一元化 (2)テーマ変数(セマンティック層)
+   (3)アクセシブルな部品状態 focus-visible/disabled/aria-*
+   (4)タップ領域44px (5)reduced-motion / contrast / forced-colors
+   制約: 明るい色維持・常時アニメ/blur追加なし・拡大禁止/ストーリーなし不変。
+   この層は見た目の色味を変えず、状態と可読性だけを底上げする。 */
+
+/* ---- 1. トークン: プリミティブ ---- */
+:root{
+  /* 色プリミティブ（既存パステルの実値を正として一元化） */
+  --ax-pink-500:#ff6fb5; --ax-pink-600:#e84d9b; --ax-pink-700:#c2437f; --ax-pink-800:#a11c5f;
+  --ax-pink-100:#ffe9f5; --ax-pink-50:#fff7fb;
+  --ax-violet-500:#8b7bff; --ax-sky-500:#4db8ff; --ax-mint-500:#3fd6b5; --ax-gold-500:#ffb020;
+  --ax-ink-900:#4a2340; --ax-ink-700:#5b3350; --ax-ink-600:#6d3358;
+  --ax-white:#ffffff;
+  /* 間隔 4ptスケール */
+  --ax-space-1:4px; --ax-space-2:8px; --ax-space-3:12px; --ax-space-4:16px;
+  --ax-space-5:20px; --ax-space-6:24px; --ax-space-8:32px;
+  /* 角丸 */
+  --ax-radius-s:12px; --ax-radius-m:16px; --ax-radius-l:24px; --ax-radius-pill:999px;
+  /* 文字 */
+  --ax-font:"M PLUS Rounded 1c",system-ui,-apple-system,"Hiragino Maru Gothic ProN",sans-serif;
+  --ax-text-s:12.5px; --ax-text-m:14px; --ax-text-l:16px;
+  --ax-leading:1.6;
+  /* モーション（既存ultraと同値。新規アニメは足さない） */
+  --ax-ease-out:cubic-bezier(.22,1,.36,1);
+  --ax-ease-spring:cubic-bezier(.34,1.56,.64,1);
+  --ax-duration-fast:150ms; --ax-duration:250ms;
+  /* 影（静的のみ） */
+  --ax-shadow-s:0 4px 14px rgba(200,80,140,.18);
+  --ax-shadow-m:0 10px 28px rgba(200,80,140,.16);
+  /* タップ領域・フォーカス */
+  --ax-tap-min:44px;
+  --ax-focus-width:3px; --ax-focus-offset:2px;
+}
+
+/* ---- 2. テーマ変数: セマンティック層 ----
+   部品はプリミティブでなくこちらを参照する。明るい色維持が既存条件のため
+   ライト固定（color-scheme:only light は ui-ultra.css 側で維持）。
+   将来テーマを足す場合はこの層の差し替えだけで済む形にしておく。 */
+:root,[data-theme="light"]{
+  --ax-color-bg:var(--ax-pink-50);
+  --ax-color-surface:var(--ax-white);
+  --ax-color-surface-subtle:var(--ax-pink-100);
+  --ax-color-text:var(--ax-ink-900);
+  --ax-color-text-secondary:var(--ax-ink-600);
+  --ax-color-text-on-accent:var(--ax-white);
+  --ax-color-accent:var(--ax-pink-500);
+  --ax-color-accent-text:var(--ax-pink-800);
+  --ax-color-border:#ffd7ec;
+  --ax-color-border-strong:var(--ax-pink-600);
+  --ax-color-focus:#0b5ed7;
+  --ax-color-disabled-bg:#f3e6ef;
+  --ax-color-disabled-text:#8a6a7d;
+  /* 既存ultra変数をトークンへ接続（値は不変） */
+  --ultra-pink:var(--ax-pink-500); --ultra-violet:var(--ax-violet-500);
+  --ultra-mint:var(--ax-mint-500); --ultra-gold:var(--ax-gold-500);
+  --ultra-sky:var(--ax-sky-500);
+  --ultra-spring:var(--ax-ease-spring); --ultra-out:var(--ax-ease-out);
+}
+
+/* ---- 3. 部品状態: フォーカス ----
+   キーボード操作時だけ二重リング（白地でも色地でも見える）。 */
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,
+textarea:focus-visible,label:focus-visible,[tabindex]:focus-visible,
+[role="button"]:focus-visible,.item-card:focus-visible{
+  outline:var(--ax-focus-width) solid var(--ax-color-focus)!important;
+  outline-offset:var(--ax-focus-offset);
+  box-shadow:0 0 0 calc(var(--ax-focus-offset) + var(--ax-focus-width)) var(--ax-white);
+}
+:focus:not(:focus-visible){outline:none}
+
+/* ---- 4. 部品状態: disabled / aria-disabled ----
+   押せない理由が見た目で分かる（薄さ＋カーソル＋操作遮断）。
+   色だけで伝えず、既存の文言（必要数など）と併用する前提。 */
+button:disabled,select:disabled,input:disabled,
+[aria-disabled="true"]{
+  opacity:.55;cursor:not-allowed!important;
+}
+[aria-disabled="true"]{pointer-events:none}
+button:disabled:active{transform:none!important}
+
+/* ---- 5. 部品状態: aria による現在地・選択・押下 ----
+   aria-current は ui-ultra.js がメニュータブへ付与済み。見た目と一致させる。 */
+.menu-tab[aria-current="page"] .menu-label{color:var(--ax-color-accent-text)}
+[aria-selected="true"]{outline:2px solid var(--ax-color-border-strong);outline-offset:-2px}
+[aria-pressed="true"]{box-shadow:inset 0 2px 8px rgba(161,28,95,.28),var(--ax-shadow-s)}
+[aria-expanded="true"]{border-color:var(--ax-color-border-strong)}
+
+/* ---- 6. タップ領域44px ----
+   高さは全インタラクティブ要素、幅はアイコンのみのボタンに保証する。
+   レイアウトを壊さないよう padding ではなく min-* で底上げする。 */
+button,select,input[type="text"],input[type="search"],input[type="number"],
+[role="button"],.menu-tab,.text-button,.settings-button,.earn-button,
+.dungeon-action,.summon-button,.again-button{
+  min-height:var(--ax-tap-min);
+}
+.close,.sound-toggle,.app-update,.ultra-fx-toggle{
+  min-width:var(--ax-tap-min);min-height:var(--ax-tap-min);
+}
+select,input{font-size:max(var(--ax-text-l),1em)} /* iOS入力時ズーム回避（拡大禁止と両立） */
+
+/* ---- 7. コントラスト底上げ ----
+   小さい補助テキストを secondary トークンへ寄せ、白/淡ピンク地で読める濃さに。
+   地色・アクセント色そのものは変えない（明るい色維持）。 */
+.dungeon-muted,.training-note,.start-save-note,.earn-label{
+  color:var(--ax-color-text-secondary);
+}
+::selection{background:#ffd7ec;color:var(--ax-ink-900)}
+
+/* ---- 8. モーション配慮 ----
+   既存の reduced-motion 対応をこの層でも保証（新規アニメは追加していない）。 */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation-duration:.01ms!important;animation-iteration-count:1!important;
+    transition-duration:.01ms!important;scroll-behavior:auto!important;
+  }
+}
+
+/* ---- 9. コントラスト要求・強制カラー ---- */
+@media (prefers-contrast:more){
+  :root{
+    --ax-color-text:#2e1226; --ax-color-text-secondary:#4a2340;
+    --ax-color-border-strong:var(--ax-pink-800);
+    --ax-focus-width:4px;
+  }
+  button:disabled,[aria-disabled="true"]{opacity:.7}
+}
+@media (forced-colors:active){
+  button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,
+  [tabindex]:focus-visible,[role="button"]:focus-visible{
+    outline:3px solid Highlight!important;box-shadow:none;
+  }
+  [aria-selected="true"],[aria-current="page"]{outline:2px solid Highlight;outline-offset:-2px}
+  button:disabled,[aria-disabled="true"]{color:GrayText;opacity:1}
+}
