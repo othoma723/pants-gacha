@@ -17,11 +17,19 @@ ready(function(){
  function label(){btn.textContent=document.body.classList.contains("ultra-lite")?"✨ 演出 ONにする":"🌿 演出を軽くする";btn.setAttribute("aria-pressed",document.body.classList.contains("ultra-lite")?"true":"false")}
  label();btn.addEventListener("click",function(){document.body.classList.toggle("ultra-lite");try{localStorage.setItem("pantsUltraFx",document.body.classList.contains("ultra-lite")?"lite":"full")}catch(e){}label()});
  document.body.appendChild(btn);
- /* Reveal */
- var targets=document.querySelectorAll(".hero,.earn-card,.gacha-lineup,.event-gacha-panel,.dungeon-section,.collection-section,.town-section");
+ /* Reveal — 背の高い画面（コレクション等）は対象外。201枚で約19000pxあり、
+    閾値つきIOでは可視割合が届かず透明のまま残るバグ（2026-12-30修正 ultra2）。
+    画面切替の入口アニメは既存の [data-view-part] 側が担う。 */
+ var targets=document.querySelectorAll(".hero,.earn-card,.gacha-lineup,.event-gacha-panel");
  if("IntersectionObserver" in window&&!document.body.classList.contains("ultra-lite")){
-  var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add("ultra-in");io.unobserve(e.target)}})},{threshold:.08});
+  var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add("ultra-in");io.unobserve(e.target)}})},{threshold:0,rootMargin:"0px 0px -4% 0px"});
   targets.forEach(function(el,i){el.classList.add("ultra-reveal");el.style.transitionDelay=Math.min(i%6,5)*45+"ms";io.observe(el)});
+  /* 安全網: メニュー切替で表示された画面内の reveal は必ず出す（透明残り防止） */
+  document.querySelectorAll(".menu-tab").forEach(function(tab){tab.addEventListener("click",function(){
+   setTimeout(function(){document.querySelectorAll(".ultra-reveal:not(.ultra-in)").forEach(function(el){
+    if(!el.closest||!el.closest(".mode-hidden")){el.classList.add("ultra-in");io.unobserve(el)}
+   })},60);
+  })});
  }
  /* Spotlight + hero tilt, pointer-fine only */
  if(window.matchMedia&&matchMedia("(pointer:fine)").matches){
